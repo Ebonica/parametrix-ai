@@ -22,11 +22,49 @@ class ParametrixState(TypedDict, total=False):
     error: str
 
 
+# ---------------------------------------------------------
+# MCP HELPER
+# ---------------------------------------------------------
+
+def call_mcp_tool(tool_name: str, arguments: dict) -> Any:
+    """
+    Call one MCP tool using the actual mcp_client.py interface.
+
+    run_mcp_tools expects:
+        list[tuple[str, dict]]
+
+    It returns:
+        {tool_name: tool_result}
+    """
+
+    result = run_mcp_tools([
+        (tool_name, arguments)
+    ])
+
+    if not isinstance(result, dict):
+        raise TypeError(
+            f"MCP client returned {type(result).__name__}, "
+            "expected a dictionary."
+        )
+
+    if tool_name not in result:
+        raise KeyError(
+            f"MCP result does not contain '{tool_name}'. "
+            f"Returned keys: {list(result.keys())}"
+        )
+
+    return result[tool_name]
+
+
+# ---------------------------------------------------------
+# RESULT NORMALIZATION
+# ---------------------------------------------------------
+
 def normalize_result(result: Any) -> Any:
     """
-    Normalize MCP results that may arrive as JSON strings,
-    dictionaries, lists, or wrapped tool outputs.
+    Convert JSON strings into Python objects.
     """
+
     if isinstance(result, str):
         try:
             return json.loads(result)
@@ -36,18 +74,30 @@ def normalize_result(result: Any) -> Any:
     return result
 
 
-def normalize_list(result: Any, key: str | None = None) -> list:
+def normalize_list(result: Any) -> list:
     """
-    Ensure the MCP tool result is a Python list.
-    Supports JSON-encoded lists and optional dictionary wrappers.
+    Ensure the tool output is a Python list.
+
+    Supports:
+    - Python lists
+    - JSON-encoded lists
+    - Dictionaries containing common result wrappers
     """
+
     result = normalize_result(result)
 
-    if isinstance(result, dict) and key:
-        result = result.get(key, result)
-
-    if isinstance(result, str):
-        result = normalize_result(result)
+    if isinstance(result, dict):
+        for key in (
+            "parameters",
+            "validation",
+            "dependencies",
+            "recommendations",
+            "results",
+            "data",
+        ):
+            if key in result:
+                result = normalize_result(result[key])
+                break
 
     if isinstance(result, list):
         return result
@@ -56,99 +106,132 @@ def normalize_list(result: Any, key: str | None = None) -> list:
         return []
 
     raise TypeError(
-        f"Expected a list from MCP tool, got {type(result).__name__}"
+        f"Expected a list from MCP tool, "
+        f"got {type(result).__name__}: {result}"
     )
 
+
+# ---------------------------------------------------------
+# DISCOVERY NODE
+# ---------------------------------------------------------
 
 def discover_node(state: ParametrixState) -> dict:
     """
     MCP tool: discover_domain_parameters
 
-    Underlying Python function:
+    Underlying function:
     discover_parameters(industry, focus, depth, goal, context)
     """
-    result = run_mcp_tools(
+
+    arguments = {
+        "industry": state.get("industry", ""),
+        "focus": state.get(
+            "focus",
+            ["Technical", "Operational"]
+        ),
+        "depth": state.get("depth", "standard"),
+        "goal": state.get("goal", ""),
+        "context": state.get("context", ""),
+    }
+
+    result = call_mcp_tool(
         "discover_domain_parameters",
-        {
-            "industry": state.get("industry", ""),
-            "focus": state.get("focus", ["Technical", "Operational"]),
-            "depth": state.get("depth", "standard"),
-            "goal": state.get("goal", ""),
-            "context": state.get("context", ""),
-        },
+        arguments,
     )
 
-    parameters = normalize_list(result, "parameters")
+    parameters = normalize_list(result)
 
-    return {"parameters": parameters}
+    if not all(isinstance(item, dict) for item in parameters):
+        raise TypeError(
+            "Discovery must return a list of parameter dictionaries."
+        )
 
+    return {
+        "parameters": parameters
+    }
+
+
+# ---------------------------------------------------------
+# VALIDATION NODE
+# ---------------------------------------------------------
 
 def validate_node(state: ParametrixState) -> dict:
     """
     MCP tool: validate_parameters
 
-    Underlying Python function:
-    validate_parameter_definitions(parameters: list[dict])
-
-    Ensure parameters are a real list, not a JSON string.
+    Underlying function:
+    validate_parameter_definitions(parameters)
     """
-    parameters = state.get("parameters", [])
 
-    if isinstance(parameters, str):
-        parameters = normalize_result(parameters)
+    parameters = normalize_result(
+        state.get("parameters", [])
+    )
 
     if not isinstance(parameters, list):
         raise TypeError(
-            "Validation expects parameters as a list of dictionaries."
+            "Validation expects parameters as a Python list."
         )
 
-    result = run_mcp_tools(
+    result = call_mcp_tool(
         "validate_parameters",
         {
             "parameters": parameters,
         },
     )
 
-    validation = normalize_list(result, "validation")
+    validation = normalize_list(result)
 
-    return {"validation": validation}
+    return {
+        "validation": validation
+    }
 
+
+# ---------------------------------------------------------
+# DEPENDENCY NODE
+# ---------------------------------------------------------
 
 def dependency_node(state: ParametrixState) -> dict:
     """
     MCP tool: analyze_parameter_dependencies
 
-    Underlying Python function:
-    map_dependencies() -> list[dict]
-
-    This function accepts no arguments.
+    Underlying function:
+    map_dependencies()
     """
-    result = run_mcp_tools(
+
+    result = call_mcp_tool(
         "analyze_parameter_dependencies",
         {},
     )
 
-    dependencies = normalize_list(result, "dependencies")
+    dependencies = normalize_list(result)
 
-    return {"dependencies": dependencies}
+    return {
+        "dependencies": dependencies
+    }
 
+
+# ---------------------------------------------------------
+# RECOMMENDATION NODE
+# ---------------------------------------------------------
 
 def recommendation_node(state: ParametrixState) -> dict:
     """
     MCP tool: generate_recommendations
 
-    Underlying Python function:
+    Underlying function:
     recommend_actions(goal, parameters)
     """
-    parameters = state.get("parameters", [])
 
-    if isinstance(parameters, str):
-        parameters = normalize_result(parameters)
+    parameters = normalize_result(
+        state.get("parameters", [])
+    )
 
     if not isinstance(parameters, list):
-        parameters = []
+        raise TypeError(
+            "Recommendations require a Python list of parameters."
+        )
 
-    result = run_mcp_tools(
+    result = call_mcp_tool(
         "generate_recommendations",
         {
             "goal": state.get("goal", ""),
@@ -156,18 +239,22 @@ def recommendation_node(state: ParametrixState) -> dict:
         },
     )
 
-    recommendations = normalize_list(
-        result,
-        "recommendations",
-    )
+    recommendations = normalize_list(result)
 
-    return {"recommendations": recommendations}
+    return {
+        "recommendations": recommendations
+    }
 
+
+# ---------------------------------------------------------
+# LANGGRAPH WORKFLOW
+# ---------------------------------------------------------
 
 def build_graph():
     """
-    Build the Parametrix MCP-powered workflow.
+    Build the PARAMETRIX MCP-powered workflow.
     """
+
     workflow = StateGraph(ParametrixState)
 
     workflow.add_node("discover", discover_node)
@@ -188,6 +275,10 @@ def build_graph():
 parametrix_graph = build_graph()
 
 
+# ---------------------------------------------------------
+# MAIN APPLICATION ENTRY POINT
+# ---------------------------------------------------------
+
 def run_parametrix(
     industry: str,
     goal: str,
@@ -196,9 +287,9 @@ def run_parametrix(
     context: str = "",
 ) -> dict:
     """
-    Run the complete Parametrix workflow.
+    Run the complete PARAMETRIX workflow.
 
-    Compatible with existing app.py calls:
+    Compatible with:
         run_parametrix(industry, goal)
 
     Also supports:
