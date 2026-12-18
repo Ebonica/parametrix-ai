@@ -1,7 +1,6 @@
 
 import sys
 import os
-import json
 import tempfile
 import traceback
 from pathlib import Path
@@ -15,206 +14,97 @@ from parametrix.report import create_report
 
 
 def analyze(industry, goal, context, focus, depth):
-    """
-    Run PARAMETRIX workflow and return:
-    summary, parameter_map, validation_plan,
-    recommendations, risks, downloadable_report
-    """
-
     if not industry or not industry.strip():
-        return (
-            "Please enter an industry or domain.",
-            "[]",
-            "[]",
-            "",
-            "",
-            None
-        )
+        return "Please enter an industry or domain.", [], [], "", "", None
 
     if not goal or not goal.strip():
-        return (
-            "Please enter a goal or problem to analyze.",
-            "[]",
-            "[]",
-            "",
-            "",
-            None
-        )
+        return "Please enter a goal or problem.", [], [], "", "", None
 
     try:
-        # Execute LangGraph workflow
         result = run_parametrix(
             industry=industry.strip(),
             goal=goal.strip(),
             context=context or "",
             focus=focus or ["Technical", "Operational"],
-            depth=depth or "Standard"
+            depth=depth or "Standard",
         )
 
-        # Safely prepare output data
-        parameters = result.get("parameters", [])
-        validation = result.get("validation", [])
-        recommendations = result.get("recommendations", [])
-        risks = result.get("risks", [])
-
-        summary = result.get(
-            "summary",
-            "PARAMETRIX workflow completed."
+        report = create_report(
+            industry.strip(),
+            goal.strip(),
+            result,
         )
 
-        # Convert JSON outputs into formatted JSON strings
-        parameter_json = json.dumps(
-            parameters,
-            indent=4,
-            ensure_ascii=False,
-            default=str
-        )
-
-        validation_json = json.dumps(
-            validation,
-            indent=4,
-            ensure_ascii=False,
-            default=str
-        )
-
-        # Prepare recommendation text
-        if isinstance(recommendations, list):
-            recommendation_text = "\n".join(
-                str(item) for item in recommendations
-            )
-        else:
-            recommendation_text = str(recommendations)
-
-        # Prepare risk text
-        if isinstance(risks, list):
-            risk_text = "\n".join(
-                str(item) for item in risks
-            )
-        else:
-            risk_text = str(risks)
-
-        # Generate report
-        report_content = create_report(
-            industry,
-            goal,
-            result
-        )
-
-        # Save report to a downloadable file
         with tempfile.NamedTemporaryFile(
             mode="w",
             suffix=".md",
-            prefix="parametrix_report_",
+            prefix="parametrix_",
             delete=False,
-            encoding="utf-8"
-        ) as report_file:
-
-            report_file.write(report_content)
-            report_path = report_file.name
-
-        # Final workflow summary
-        final_summary = f"""
-## PARAMETRIX Workflow Completed
-
-**Industry:** {industry}
-
-**Goal:** {goal}
-
-**Workflow depth:** {depth}
-
-**Candidate parameters:** {len(parameters)}
-
-**Validation checks:** {len(validation)}
-
-**Relationship hypotheses:** {len(result.get("dependencies", []))}
-
-{summary}
-"""
+            encoding="utf-8",
+        ) as file:
+            file.write(report)
+            report_path = file.name
 
         return (
-            final_summary,
-            parameter_json,
-            validation_json,
-            recommendation_text,
-            risk_text,
-            report_path
+            result.get("summary", "Workflow completed."),
+            result.get("parameters", []),
+            result.get("validation", []),
+            "\n".join(result.get("recommendations", [])),
+            "\n".join(result.get("risks", [])),
+            report_path,
         )
 
-    except Exception as e:
-
-        error_message = f"""
-## PARAMETRIX Workflow Failed
-
-**Error:** {str(e)}
-
-Please check the Render logs for the detailed traceback.
-"""
-
-        print("PARAMETRIX ERROR:")
+    except Exception as exc:
         traceback.print_exc()
 
-        return (
-            error_message,
-            "[]",
-            "[]",
-            "Workflow could not generate recommendations.",
-            str(e),
-            None
+        error_message = (
+            "## PARAMETRIX Workflow Error\n\n"
+            f"**Error:** `{type(exc).__name__}`\n\n"
+            f"**Details:** {str(exc)}\n\n"
+            "Please check the Render logs for the complete traceback."
         )
 
+        return error_message, [], [], "", "", None
 
-# --------------------------------------------------
-# PARAMETRIX GRADIO INTERFACE
-# --------------------------------------------------
 
 with gr.Blocks(
     title="PARAMETRIX AI — LangGraph + MCP",
-    theme=gr.themes.Soft(primary_hue="blue")
+    theme=gr.themes.Soft(primary_hue="blue"),
 ) as demo:
 
     gr.Markdown(
-        """
-        # ⚙️ PARAMETRIX AI
-
-        ### Industry Parameter Intelligence
-
-        LangGraph workflow with a local MCP-compatible tool layer.
-        """
+        "# ⚙️ PARAMETRIX AI\n"
+        "### Industry Parameter Intelligence | LangGraph Workflow + MCP Tool Layer"
     )
 
     gr.Markdown(
-        """
-        Discover important parameters, validate definitions,
-        explore relationships, identify risks, and generate
-        actionable recommendations for different industries.
-        """
+        "Domain-independent parameter discovery, validation, "
+        "dependency analysis and recommendations. "
+        "This prototype does not use a trained LLM or external LLM API."
     )
 
     with gr.Row():
-
         with gr.Column():
-
             industry = gr.Textbox(
                 label="Industry / Domain",
-                placeholder="Manufacturing, logistics, SaaS, energy..."
+                placeholder="Manufacturing, logistics, SaaS, energy...",
             )
 
             goal = gr.Textbox(
                 label="Goal or Problem",
                 lines=4,
-                placeholder="What are you trying to optimize, understand or control?"
+                placeholder="What are you trying to optimize, understand or control?",
             )
 
             context = gr.Textbox(
                 label="Additional Context",
                 lines=3,
-                placeholder="Add process details, constraints, or relevant information."
+                placeholder="Add process details, constraints, data sources or requirements.",
             )
 
         with gr.Column():
-
             focus = gr.CheckboxGroup(
-                choices=[
+                [
                     "Technical",
                     "Operational",
                     "Financial",
@@ -222,134 +112,75 @@ with gr.Blocks(
                     "Safety",
                     "Environmental",
                     "Customer",
-                    "Compliance"
+                    "Compliance",
                 ],
-                value=[
-                    "Technical",
-                    "Operational",
-                    "Quality"
-                ],
-                label="Focus Areas"
+                value=["Technical", "Operational", "Quality"],
+                label="Focus Areas",
             )
 
             depth = gr.Radio(
-                choices=[
-                    "Quick",
-                    "Standard",
-                    "Detailed"
-                ],
+                ["Quick", "Standard", "Detailed"],
                 value="Standard",
-                label="Workflow Depth"
+                label="Workflow Depth",
             )
 
             gr.Markdown(
-                """
-                ### LangGraph Workflow
-
-                1. Parameter Discovery
-                2. Domain Parameter Selection
-                3. Validation
-                4. Dependency Mapping
-                5. Recommendations
-                6. Report Generation
-                """
+                "**LangGraph Workflow**\n\n"
+                "Discovery → Parameter Selection → Validation → "
+                "Dependency Mapping → Recommendations → Report"
             )
 
     run = gr.Button(
         "Run PARAMETRIX Workflow",
         variant="primary",
-        size="lg"
     )
 
-    summary = gr.Markdown(
-        label="Workflow Summary"
-    )
+    summary = gr.Markdown()
 
     with gr.Tab("Parameter Map"):
-
-        gr.Markdown(
-            "Candidate parameters identified for the selected domain."
-        )
-
-        params = gr.Code(
-            label="Parameter Map JSON",
-            language="json",
-            lines=20
-        )
+        params = gr.JSON(label="Candidate Parameters")
 
     with gr.Tab("Validation Plan"):
-
-        gr.Markdown(
-            "Validation methods and checks for the identified parameters."
-        )
-
-        validation = gr.Code(
-            label="Validation Plan JSON",
-            language="json",
-            lines=20
-        )
+        validation = gr.JSON(label="Validation Checks")
 
     with gr.Tab("Recommendations"):
-
         recommendations = gr.Textbox(
-            label="Actionable Recommendations",
-            lines=12,
-            interactive=False
+            label="Recommended Actions",
+            lines=10,
         )
 
     with gr.Tab("Risks"):
-
         risks = gr.Textbox(
-            label="Risk Analysis",
-            lines=10,
-            interactive=False
+            label="Risks and Limitations",
+            lines=8,
         )
 
-    download = gr.File(
-        label="Download PARAMETRIX Report"
-    )
+    download = gr.File(label="Download Markdown Report")
 
     run.click(
         fn=analyze,
-        inputs=[
-            industry,
-            goal,
-            context,
-            focus,
-            depth
-        ],
+        inputs=[industry, goal, context, focus, depth],
         outputs=[
             summary,
             params,
             validation,
             recommendations,
             risks,
-            download
-        ]
+            download,
+        ],
     )
 
     gr.Markdown(
-        """
-        ---
-
-        **Implementation Note**
-
-        PARAMETRIX uses LangGraph to orchestrate Python-based
-        analysis nodes and an MCP-compatible local tool layer.
-
-        This prototype does not use a trained LLM or an external
-        LLM API. Remote MCP servers and a custom Transformer model
-        can be integrated in future development.
-        """
+        "---\n"
+        "**Implementation Note:** LangGraph orchestrates transparent "
+        "Python analysis nodes and an MCP-compatible local tool layer. "
+        "This is not a trained LLM. The local tools can be extended "
+        "to connect remote MCP servers with appropriate security configuration."
     )
 
-
-# --------------------------------------------------
-# APPLICATION STARTUP
-# --------------------------------------------------
 
 demo.launch(
     server_name="0.0.0.0",
     server_port=int(os.environ.get("PORT", "10000")),
-    ssr_mode=False
+    ssr_mode=False,
 )
