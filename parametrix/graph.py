@@ -1,5 +1,6 @@
 
 from typing import TypedDict, Any
+
 from langgraph.graph import StateGraph, START, END
 
 from .tools import (
@@ -16,6 +17,7 @@ class State(TypedDict, total=False):
     context: str
     focus: list[str]
     depth: str
+
     parameters: list[dict]
     validation: list[dict]
     dependencies: list[dict]
@@ -25,141 +27,101 @@ class State(TypedDict, total=False):
 
 
 def discovery_node(state: State):
-    industry = state.get("industry", "General")
-    focus = state.get("focus", ["Technical", "Operational"])
-    depth = state.get("depth", "Standard")
 
     parameters = discover_parameters(
-        industry,
-        focus,
-        depth,
+        industry=state.get("industry", "General Industry"),
+        focus=state.get("focus", ["Technical", "Operational"]),
+        depth=state.get("depth", "Standard"),
+        goal=state.get("goal", ""),
+        context=state.get("context", ""),
     )
 
     return {
-        "parameters": parameters,
+        "parameters": parameters
     }
 
 
 def validation_node(state: State):
-    parameters = state.get("parameters", [])
 
-    validation = validate_parameter_definitions(parameters)
+    validation = validate_parameter_definitions(
+        state.get("parameters", [])
+    )
 
     return {
-        "validation": validation,
+        "validation": validation
     }
 
 
 def dependency_node(state: State):
-    industry = state.get("industry", "General")
-    goal = state.get("goal", "")
-    parameters = state.get("parameters", [])
-
-    dependencies = map_dependencies()
-
-    # Attach the selected domain and goal to each
-    # relationship hypothesis for traceability.
-    enriched_dependencies = []
-
-    for dependency in dependencies:
-        if isinstance(dependency, dict):
-            item = dependency.copy()
-
-            item["industry"] = industry
-            item["goal_context"] = goal
-            item["evidence_status"] = (
-                "Hypothesis - requires domain data validation"
-            )
-
-            enriched_dependencies.append(item)
-        else:
-            enriched_dependencies.append(dependency)
 
     return {
-        "dependencies": enriched_dependencies,
+        "dependencies": map_dependencies()
     }
 
 
 def recommendation_node(state: State):
-    industry = state.get("industry", "General")
-    goal = state.get("goal", "")
-    context = state.get("context", "")
-    parameters = state.get("parameters", [])
 
     recommendations = recommend_actions(
-        goal,
-        parameters,
+        state.get("goal", ""),
+        state.get("parameters", [])
     )
 
     risks = [
-        f"Parameters are candidate variables for {industry}; "
-        "verify relevance against actual domain data.",
-        "Relationship hypotheses are not established causal proof.",
-        "Validate parameter units, operating ranges, "
-        "and measurement methods.",
-        "Confirm safety and regulatory requirements "
-        "before implementing recommendations.",
-        "Use historical data or controlled experiments "
-        "to validate proposed relationships.",
+        "Parameter definitions are generic candidates and require domain-specific verification.",
+        "Relationship mappings are hypotheses and do not establish causality.",
+        "Measurement units and operating ranges must be confirmed.",
+        "Regulatory, safety, and operational constraints must be checked.",
+        "Recommendations should be tested against historical data or controlled experiments.",
     ]
-
-    if context:
-        risks.append(
-            "Additional user context was supplied. "
-            "Confirm that the discovered parameters "
-            "and recommendations address that context."
-        )
 
     return {
         "recommendations": recommendations,
-        "risks": risks,
+        "risks": risks
     }
 
 
 def report_node(state: State):
-    industry = state.get("industry", "General")
-    goal = state.get("goal", "")
 
     parameters = state.get("parameters", [])
     validation = state.get("validation", [])
     dependencies = state.get("dependencies", [])
-    recommendations = state.get("recommendations", [])
-    risks = state.get("risks", [])
+
+    industry = state.get("industry", "General Industry")
+    goal = state.get("goal", "")
 
     summary = (
         f"PARAMETRIX workflow completed for {industry}. "
         f"Goal: {goal}. "
         f"Produced {len(parameters)} candidate parameters, "
-        f"{len(validation)} validation checks, "
-        f"{len(dependencies)} relationship hypotheses, "
-        f"{len(recommendations)} recommendations, "
-        f"and {len(risks)} risk statements. "
-        "Results require domain-specific verification "
-        "before operational use."
+        f"{len(validation)} validation checks and "
+        f"{len(dependencies)} relationship hypotheses. "
+        "Parameter relevance was selected using the user's "
+        "industry, goal, context, and focus."
     )
 
     return {
-        "summary": summary,
+        "summary": summary
     }
 
 
 def build_graph():
-    g = StateGraph(State)
 
-    g.add_node("discovery", discovery_node)
-    g.add_node("validation", validation_node)
-    g.add_node("dependency_map", dependency_node)
-    g.add_node("recommendations", recommendation_node)
-    g.add_node("report", report_node)
+    graph = StateGraph(State)
 
-    g.add_edge(START, "discovery")
-    g.add_edge("discovery", "validation")
-    g.add_edge("validation", "dependency_map")
-    g.add_edge("dependency_map", "recommendations")
-    g.add_edge("recommendations", "report")
-    g.add_edge("report", END)
+    graph.add_node("discovery", discovery_node)
+    graph.add_node("validation", validation_node)
+    graph.add_node("dependency_map", dependency_node)
+    graph.add_node("recommendations", recommendation_node)
+    graph.add_node("report", report_node)
 
-    return g.compile()
+    graph.add_edge(START, "discovery")
+    graph.add_edge("discovery", "validation")
+    graph.add_edge("validation", "dependency_map")
+    graph.add_edge("dependency_map", "recommendations")
+    graph.add_edge("recommendations", "report")
+    graph.add_edge("report", END)
+
+    return graph.compile()
 
 
 _graph = build_graph()
@@ -170,15 +132,13 @@ def run_parametrix(
     goal,
     context="",
     focus=None,
-    depth="Standard",
+    depth="Standard"
 ):
-    return _graph.invoke(
-        {
-            "industry": industry,
-            "goal": goal,
-            "context": context,
-            "focus": focus or ["Technical", "Operational"],
-            "depth": depth,
-        }
-    )
 
+    return _graph.invoke({
+        "industry": industry,
+        "goal": goal,
+        "context": context,
+        "focus": focus or ["Technical", "Operational"],
+        "depth": depth
+    })
