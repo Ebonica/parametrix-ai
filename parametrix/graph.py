@@ -214,12 +214,15 @@ def dependency_node(state: ParametrixState) -> dict:
 # RECOMMENDATION NODE
 # ---------------------------------------------------------
 
+
 def recommendation_node(state: ParametrixState) -> dict:
     """
     MCP tool: generate_recommendations
 
     Underlying function:
     recommend_actions(goal, parameters)
+
+    Supports both list output and newline-separated text output.
     """
 
     parameters = normalize_result(
@@ -239,11 +242,31 @@ def recommendation_node(state: ParametrixState) -> dict:
         },
     )
 
-    recommendations = normalize_list(result)
+    result = normalize_result(result)
+
+    if isinstance(result, list):
+        recommendations = result
+
+    elif isinstance(result, str):
+        recommendations = [
+            line.strip()
+            for line in result.splitlines()
+            if line.strip()
+        ]
+
+    elif result is None:
+        recommendations = []
+
+    else:
+        raise TypeError(
+            f"Unexpected recommendation output type: "
+            f"{type(result).__name__}"
+        )
 
     return {
         "recommendations": recommendations
     }
+
 
 
 # ---------------------------------------------------------
