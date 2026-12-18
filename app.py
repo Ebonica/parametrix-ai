@@ -8,13 +8,41 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import gradio as gr
+import pandas as pd
 
 from parametrix.graph import run_parametrix
 from parametrix.report import create_report
 
 
+PARAMETER_COLUMNS = [
+    "Parameter",
+    "Definition",
+    "Unit",
+    "Type",
+    "Evidence Status",
+    "Industry Relevance",
+    "Relevance Score",
+]
+
+VALIDATION_COLUMNS = [
+    "Parameter",
+    "Definition",
+    "Unit",
+    "Validation Checks",
+    "Validation Status",
+]
+
+DEPENDENCY_COLUMNS = [
+    "Upstream Parameter",
+    "Relationship",
+    "Downstream Parameter",
+    "Hypothesis / Test",
+    "Evidence Status",
+    "Validation Method",
+]
+
+
 def safe_cell(value):
-    """Convert values to readable table content."""
     if value is None:
         return ""
 
@@ -24,16 +52,15 @@ def safe_cell(value):
     return str(value)
 
 
-def format_checks(checks):
-    """Convert validation checks into readable text."""
+def checks_to_text(checks):
     if isinstance(checks, list):
-        formatted = []
+        output = []
 
         for check in checks:
             if isinstance(check, dict):
                 name = check.get(
                     "check",
-                    check.get("name", "Validation check")
+                    check.get("name", "Check")
                 )
 
                 status = check.get(
@@ -41,11 +68,12 @@ def format_checks(checks):
                     check.get("result", "Not specified")
                 )
 
-                formatted.append(f"{name}: {status}")
-            else:
-                formatted.append(str(check))
+                output.append(f"{name}: {status}")
 
-        return "\n".join(formatted)
+            else:
+                output.append(str(check))
+
+        return "\n".join(output)
 
     if isinstance(checks, dict):
         return "\n".join(
@@ -56,79 +84,67 @@ def format_checks(checks):
     return safe_cell(checks)
 
 
-def parameter_rows(parameters):
-    """Convert parameter dictionaries into table rows."""
+def make_parameter_dataframe(parameters):
     rows = []
 
-    for parameter in parameters:
-        if not isinstance(parameter, dict):
+    for p in parameters:
+        if not isinstance(p, dict):
             continue
 
-        rows.append([
-            safe_cell(parameter.get("name")),
-            safe_cell(parameter.get("definition")),
-            safe_cell(parameter.get("unit")),
-            safe_cell(parameter.get("type")),
-            safe_cell(parameter.get("evidence_status")),
-            safe_cell(parameter.get("industry_relevance")),
-            safe_cell(parameter.get("relevance_score")),
-        ])
+        rows.append({
+            "Parameter": safe_cell(p.get("name")),
+            "Definition": safe_cell(p.get("definition")),
+            "Unit": safe_cell(p.get("unit")),
+            "Type": safe_cell(p.get("type")),
+            "Evidence Status": safe_cell(p.get("evidence_status")),
+            "Industry Relevance": safe_cell(p.get("industry_relevance")),
+            "Relevance Score": safe_cell(p.get("relevance_score")),
+        })
 
-    return rows
+    return pd.DataFrame(rows, columns=PARAMETER_COLUMNS)
 
 
-def validation_rows(validation):
-    """Convert validation results into table rows."""
+def make_validation_dataframe(validation):
     rows = []
 
-    for item in validation:
-        if not isinstance(item, dict):
+    for v in validation:
+        if not isinstance(v, dict):
             continue
 
-        rows.append([
-            safe_cell(item.get("parameter")),
-            safe_cell(item.get("definition")),
-            safe_cell(item.get("unit")),
-            format_checks(item.get("checks", [])),
-            safe_cell(item.get("validation_status")),
-        ])
+        rows.append({
+            "Parameter": safe_cell(v.get("parameter")),
+            "Definition": safe_cell(v.get("definition")),
+            "Unit": safe_cell(v.get("unit")),
+            "Validation Checks": checks_to_text(v.get("checks", [])),
+            "Validation Status": safe_cell(v.get("validation_status")),
+        })
 
-    return rows
+    return pd.DataFrame(rows, columns=VALIDATION_COLUMNS)
 
 
-def dependency_rows(dependencies):
-    """Convert dependency hypotheses into table rows."""
+def make_dependency_dataframe(dependencies):
     rows = []
 
-    for item in dependencies:
-        if not isinstance(item, dict):
+    for d in dependencies:
+        if not isinstance(d, dict):
             continue
 
-        upstream = item.get(
-            "upstream",
-            item.get("parameter_a", "")
-        )
-
-        downstream = item.get(
-            "downstream",
-            item.get("parameter_b", "")
-        )
-
-        rows.append([
-            safe_cell(upstream),
-            safe_cell(item.get("relationship")),
-            safe_cell(downstream),
-            safe_cell(
-                item.get(
-                    "hypothesis",
-                    item.get("test", "")
-                )
+        rows.append({
+            "Upstream Parameter": safe_cell(
+                d.get("upstream", d.get("parameter_a", ""))
             ),
-            safe_cell(item.get("evidence_status")),
-            safe_cell(item.get("validation_method", "")),
-        ])
+            "Relationship": safe_cell(d.get("relationship")),
+            "Downstream Parameter": safe_cell(
+                d.get("downstream", d.get("parameter_b", ""))
+            ),
+            "Hypothesis / Test": safe_cell(
+                d.get("hypothesis", d.get("test", ""))
+            ),
+            "Evidence Status": safe_cell(d.get("evidence_status")),
+            "Validation Method": safe_cell(d.get("validation_method", "")),
+        })
 
-    return rows
+    return pd.DataFrame(rows, columns=DEPENDENCY_COLUMNS)
 
 
 def analyze(industry, goal, context, focus, depth):
@@ -136,9 +152,9 @@ def analyze(industry, goal, context, focus, depth):
     if not industry or not industry.strip():
         return (
             "Please enter an industry or domain.",
-            [],
-            [],
-            [],
+            pd.DataFrame(columns=PARAMETER_COLUMNS),
+            pd.DataFrame(columns=VALIDATION_COLUMNS),
+            pd.DataFrame(columns=DEPENDENCY_COLUMNS),
             "",
             "",
             None,
@@ -147,9 +163,9 @@ def analyze(industry, goal, context, focus, depth):
     if not goal or not goal.strip():
         return (
             "Please enter a goal or problem.",
-            [],
-            [],
-            [],
+            pd.DataFrame(columns=PARAMETER_COLUMNS),
+            pd.DataFrame(columns=VALIDATION_COLUMNS),
+            pd.DataFrame(columns=DEPENDENCY_COLUMNS),
             "",
             "",
             None,
@@ -160,10 +176,7 @@ def analyze(industry, goal, context, focus, depth):
             industry=industry.strip(),
             goal=goal.strip(),
             context=context or "",
-            focus=focus or [
-                "Technical",
-                "Operational",
-            ],
+            focus=focus or ["Technical", "Operational"],
             depth=depth or "Standard",
         )
 
@@ -186,58 +199,33 @@ def analyze(industry, goal, context, focus, depth):
             delete=False,
             encoding="utf-8",
         ) as file:
-
             file.write(report)
             report_path = file.name
 
-        summary = result.get(
-            "summary",
-            "PARAMETRIX workflow completed."
-        )
-
-        parameter_table = parameter_rows(parameters)
-        validation_table = validation_rows(validation)
-        dependency_table = dependency_rows(dependencies)
-
-        recommendations_text = "\n".join(
-            f"{index}. {item}"
-            for index, item in enumerate(
-                recommendations,
-                start=1,
-            )
-        )
-
-        risks_text = "\n".join(
-            f"- {item}"
-            for item in risks
-        )
-
         return (
-            summary,
-            parameter_table,
-            validation_table,
-            dependency_table,
-            recommendations_text,
-            risks_text,
+            result.get("summary", "PARAMETRIX workflow completed."),
+            make_parameter_dataframe(parameters),
+            make_validation_dataframe(validation),
+            make_dependency_dataframe(dependencies),
+            "\n".join(
+                f"{i}. {item}"
+                for i, item in enumerate(recommendations, 1)
+            ),
+            "\n".join(f"- {item}" for item in risks),
             report_path,
         )
 
     except Exception as exc:
-
         traceback.print_exc()
 
-        error_message = (
-            "## PARAMETRIX Workflow Error\n\n"
+        return (
+            f"## PARAMETRIX Workflow Error\n\n"
             f"**Error:** `{type(exc).__name__}`\n\n"
             f"**Details:** {str(exc)}\n\n"
-            "Please check the Render logs for the complete traceback."
-        )
-
-        return (
-            error_message,
-            [],
-            [],
-            [],
+            "Please check Render logs.",
+            pd.DataFrame(columns=PARAMETER_COLUMNS),
+            pd.DataFrame(columns=VALIDATION_COLUMNS),
+            pd.DataFrame(columns=DEPENDENCY_COLUMNS),
             "",
             "",
             None,
@@ -258,15 +246,13 @@ with gr.Blocks(
 
         ### Industry Parameter Intelligence Platform
 
-        Discover, organize, validate and analyze parameters
-        across different industries and operational domains.
+        Discover, validate and analyze parameters across industries.
         """
     )
 
     gr.Markdown(
         """
-        **Current Prototype:** LangGraph workflow + MCP tool layer
-        + Python-based parameter intelligence.
+        **Prototype Architecture:** Gradio + LangGraph + MCP + Python.
 
         Outputs are candidate parameters and dependency hypotheses.
         Domain-specific evidence and expert validation are required.
@@ -275,9 +261,7 @@ with gr.Blocks(
 
     with gr.Row():
 
-        with gr.Column(scale=1):
-
-            gr.Markdown("### Analysis Input")
+        with gr.Column():
 
             industry = gr.Textbox(
                 label="Industry / Domain",
@@ -287,24 +271,16 @@ with gr.Blocks(
             goal = gr.Textbox(
                 label="Goal or Problem",
                 lines=4,
-                placeholder=(
-                    "What are you trying to optimize, "
-                    "understand or control?"
-                ),
+                placeholder="What are you trying to optimize or understand?",
             )
 
             context = gr.Textbox(
                 label="Additional Context",
                 lines=3,
-                placeholder=(
-                    "Process details, constraints, "
-                    "data sources or requirements."
-                ),
+                placeholder="Process details, constraints or requirements.",
             )
 
-        with gr.Column(scale=1):
-
-            gr.Markdown("### Analysis Configuration")
+        with gr.Column():
 
             focus = gr.CheckboxGroup(
                 choices=[
@@ -317,20 +293,12 @@ with gr.Blocks(
                     "Customer",
                     "Compliance",
                 ],
-                value=[
-                    "Technical",
-                    "Operational",
-                    "Quality",
-                ],
+                value=["Technical", "Operational", "Quality"],
                 label="Focus Areas",
             )
 
             depth = gr.Radio(
-                choices=[
-                    "Quick",
-                    "Standard",
-                    "Detailed",
-                ],
+                choices=["Quick", "Standard", "Detailed"],
                 value="Standard",
                 label="Workflow Depth",
             )
@@ -339,86 +307,34 @@ with gr.Blocks(
                 """
                 **Workflow**
 
-                Parameter Discovery
-
-                → Validation
-
-                → Dependency Mapping
-
-                → Recommendations
-
-                → Report Generation
+                Discovery → Validation → Dependency Mapping
+                → Recommendations → Report
                 """
             )
 
     run = gr.Button(
-        "Run PARAMETRIX Analysis",
+        "Run PARAMETRIX Workflow",
         variant="primary",
         size="lg",
     )
 
-    gr.Markdown("---")
-
-    summary = gr.Markdown(
-        "### Analysis Results\n\n"
-        "Enter your domain and goal, then run the workflow."
-    )
+    summary = gr.Markdown()
 
     with gr.Tab("Parameter Map"):
 
-        gr.Markdown(
-            "### Discovered Candidate Parameters\n\n"
-            "Review parameter definitions, units, types "
-            "and evidence status."
-        )
-
         params = gr.Dataframe(
-            headers=[
-                "Parameter",
-                "Definition",
-                "Unit",
-                "Type",
-                "Evidence Status",
-                "Industry Relevance",
-                "Relevance Score",
-            ],
-            datatype=[
-                "str",
-                "str",
-                "str",
-                "str",
-                "str",
-                "str",
-                "str",
-            ],
+            headers=PARAMETER_COLUMNS,
+            datatype=["str"] * len(PARAMETER_COLUMNS),
             interactive=False,
             wrap=True,
-            label="Parameter Inventory",
+            label="Candidate Parameters",
         )
 
     with gr.Tab("Validation Plan"):
 
-        gr.Markdown(
-            "### Parameter Validation\n\n"
-            "Inspect available definitions, measurement units, "
-            "validation checks and current status."
-        )
-
         validation = gr.Dataframe(
-            headers=[
-                "Parameter",
-                "Definition",
-                "Unit",
-                "Validation Checks",
-                "Validation Status",
-            ],
-            datatype=[
-                "str",
-                "str",
-                "str",
-                "str",
-                "str",
-            ],
+            headers=VALIDATION_COLUMNS,
+            datatype=["str"] * len(VALIDATION_COLUMNS),
             interactive=False,
             wrap=True,
             label="Validation Results",
@@ -427,44 +343,18 @@ with gr.Blocks(
     with gr.Tab("Dependency Map"):
 
         gr.Markdown(
-            """
-            ### Parameter Relationships
-
-            These relationships are candidate dependency hypotheses.
-            They must be verified using domain data or controlled tests
-            before being treated as established causal relationships.
-            """
+            "Relationships are hypotheses until verified with domain data."
         )
 
         dependencies = gr.Dataframe(
-            headers=[
-                "Upstream Parameter",
-                "Relationship",
-                "Downstream Parameter",
-                "Hypothesis / Test",
-                "Evidence Status",
-                "Validation Method",
-            ],
-            datatype=[
-                "str",
-                "str",
-                "str",
-                "str",
-                "str",
-                "str",
-            ],
+            headers=DEPENDENCY_COLUMNS,
+            datatype=["str"] * len(DEPENDENCY_COLUMNS),
             interactive=False,
             wrap=True,
             label="Dependency Analysis",
         )
 
     with gr.Tab("Recommendations"):
-
-        gr.Markdown(
-            "### Recommended Actions\n\n"
-            "Review the actions generated from the analysis goal "
-            "and discovered candidate parameters."
-        )
 
         recommendations = gr.Textbox(
             label="Recommended Actions",
@@ -474,33 +364,19 @@ with gr.Blocks(
 
     with gr.Tab("Risks"):
 
-        gr.Markdown(
-            "### Risks and Limitations\n\n"
-            "Review data limitations, assumptions, "
-            "validation requirements and operational concerns."
-        )
-
         risks = gr.Textbox(
-            label="Risk Analysis",
+            label="Risks and Limitations",
             lines=12,
             interactive=False,
         )
 
-    gr.Markdown("---")
-
     download = gr.File(
-        label="Download Complete Markdown Report",
+        label="Download Markdown Report"
     )
 
     run.click(
         fn=analyze,
-        inputs=[
-            industry,
-            goal,
-            context,
-            focus,
-            depth,
-        ],
+        inputs=[industry, goal, context, focus, depth],
         outputs=[
             summary,
             params,
@@ -516,16 +392,8 @@ with gr.Blocks(
         """
         ---
 
-        **Technical Architecture**
-
-        Gradio Interface | LangGraph Orchestration |
-        MCP Tool Layer | Python Analysis Functions
-
-        **Implementation Note**
-
-        This prototype does not currently use a trained LLM.
-        Parameter discovery, validation and recommendation logic
-        are implemented through Python tools and rules.
+        **Implementation Note:** This prototype uses Python tools
+        and LangGraph orchestration. It does not yet use a trained LLM.
         """
     )
 
