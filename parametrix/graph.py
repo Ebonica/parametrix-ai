@@ -2,12 +2,7 @@
 from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
 
-from .tools import (
-    discover_parameters,
-    validate_parameter_definitions,
-    map_dependencies,
-    recommend_actions,
-)
+from .mcp_client import run_mcp_tools
 
 
 class State(TypedDict, total=False):
@@ -25,66 +20,83 @@ class State(TypedDict, total=False):
 
 
 def discovery_node(state: State):
-    parameters = discover_parameters(
-        industry=state.get("industry", "General Industry"),
-        focus=state.get("focus", ["Technical", "Operational"]),
-        depth=state.get("depth", "Standard"),
-        goal=state.get("goal", ""),
-        context=state.get("context", ""),
-    )
+    result = run_mcp_tools([
+        (
+            "discover_domain_parameters",
+            {
+                "industry": state["industry"],
+                "goal": state["goal"],
+                "context": state.get("context", ""),
+                "focus": state.get("focus", ["Technical", "Operational"]),
+                "depth": state.get("depth", "Standard"),
+            },
+        )
+    ])
 
-    return {"parameters": parameters}
+    return {
+        "parameters": result["discover_domain_parameters"]
+    }
 
 
 def validation_node(state: State):
-    parameters = state.get("parameters", [])
+    result = run_mcp_tools([
+        (
+            "validate_parameters",
+            {
+                "parameters": state["parameters"]
+            },
+        )
+    ])
 
     return {
-        "validation": validate_parameter_definitions(parameters)
+        "validation": result["validate_parameters"]
     }
 
 
 def dependency_node(state: State):
+    result = run_mcp_tools([
+        ("analyze_parameter_dependencies", {})
+    ])
+
     return {
-        "dependencies": map_dependencies()
+        "dependencies": result["analyze_parameter_dependencies"]
     }
 
 
 def recommendation_node(state: State):
-    goal = state.get("goal", "")
-    parameters = state.get("parameters", [])
-
-    recommendations = recommend_actions(goal, parameters)
-
-    risks = [
-        "Parameters are candidate indicators and require domain-specific verification.",
-        "Dependency relationships are hypotheses and do not establish causality.",
-        "Measurement sources and operating ranges must be confirmed using reliable data.",
-        "Check applicable regulations, units, safety requirements and expert guidance.",
-        "Recommendations should be evaluated before implementation in real operations.",
-    ]
+    result = run_mcp_tools([
+        (
+            "generate_recommendations",
+            {
+                "goal": state["goal"],
+                "parameters": state["parameters"],
+            },
+        )
+    ])
 
     return {
-        "recommendations": recommendations,
-        "risks": risks,
+        "recommendations": result["generate_recommendations"],
+        "risks": [
+            "Parameters are generic candidates and require domain-specific verification.",
+            "Dependency relationships are hypotheses and do not establish causality.",
+            "Measurement sources, units, operating ranges, and safety requirements need confirmation.",
+            "Recommendations must be reviewed before real-world implementation.",
+        ],
     }
 
 
 def report_node(state: State):
-    parameters = state.get("parameters", [])
-    validation = state.get("validation", [])
-    dependencies = state.get("dependencies", [])
-
-    summary = (
-        f"PARAMETRIX workflow completed for "
-        f"{state.get('industry', 'General Industry')}. "
-        f"Goal: {state.get('goal', '')}. "
-        f"Produced {len(parameters)} candidate parameters, "
-        f"{len(validation)} validation plans and "
-        f"{len(dependencies)} relationship hypotheses."
-    )
-
-    return {"summary": summary}
+    return {
+        "summary": (
+            f"PARAMETRIX workflow completed for {state['industry']}. "
+            f"Goal: {state['goal']}. "
+            f"Produced {len(state['parameters'])} candidate parameters, "
+            f"{len(state['validation'])} validation plans and "
+            f"{len(state['dependencies'])} relationship hypotheses. "
+            f"Analysis tools were executed through the MCP protocol "
+            f"and orchestrated by LangGraph."
+        )
+    }
 
 
 def build_graph():
@@ -121,5 +133,6 @@ def run_parametrix(
         "goal": goal,
         "context": context or "",
         "focus": focus or ["Technical", "Operational"],
-        "depth": depth or "Standard",
+        "depth": depth,
     })
+
