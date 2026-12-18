@@ -1,6 +1,5 @@
 
-from typing import TypedDict, Any
-
+from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
 
 from .tools import (
@@ -17,7 +16,6 @@ class State(TypedDict, total=False):
     context: str
     focus: list[str]
     depth: str
-
     parameters: list[dict]
     validation: list[dict]
     dependencies: list[dict]
@@ -27,7 +25,6 @@ class State(TypedDict, total=False):
 
 
 def discovery_node(state: State):
-
     parameters = discover_parameters(
         industry=state.get("industry", "General Industry"),
         focus=state.get("focus", ["Technical", "Operational"]),
@@ -36,76 +33,61 @@ def discovery_node(state: State):
         context=state.get("context", ""),
     )
 
-    return {
-        "parameters": parameters
-    }
+    return {"parameters": parameters}
 
 
 def validation_node(state: State):
-
-    validation = validate_parameter_definitions(
-        state.get("parameters", [])
-    )
+    parameters = state.get("parameters", [])
 
     return {
-        "validation": validation
+        "validation": validate_parameter_definitions(parameters)
     }
 
 
 def dependency_node(state: State):
-
     return {
         "dependencies": map_dependencies()
     }
 
 
 def recommendation_node(state: State):
+    goal = state.get("goal", "")
+    parameters = state.get("parameters", [])
 
-    recommendations = recommend_actions(
-        state.get("goal", ""),
-        state.get("parameters", [])
-    )
+    recommendations = recommend_actions(goal, parameters)
 
     risks = [
-        "Parameter definitions are generic candidates and require domain-specific verification.",
-        "Relationship mappings are hypotheses and do not establish causality.",
-        "Measurement units and operating ranges must be confirmed.",
-        "Regulatory, safety, and operational constraints must be checked.",
-        "Recommendations should be tested against historical data or controlled experiments.",
+        "Parameters are candidate indicators and require domain-specific verification.",
+        "Dependency relationships are hypotheses and do not establish causality.",
+        "Measurement sources and operating ranges must be confirmed using reliable data.",
+        "Check applicable regulations, units, safety requirements and expert guidance.",
+        "Recommendations should be evaluated before implementation in real operations.",
     ]
 
     return {
         "recommendations": recommendations,
-        "risks": risks
+        "risks": risks,
     }
 
 
 def report_node(state: State):
-
     parameters = state.get("parameters", [])
     validation = state.get("validation", [])
     dependencies = state.get("dependencies", [])
 
-    industry = state.get("industry", "General Industry")
-    goal = state.get("goal", "")
-
     summary = (
-        f"PARAMETRIX workflow completed for {industry}. "
-        f"Goal: {goal}. "
+        f"PARAMETRIX workflow completed for "
+        f"{state.get('industry', 'General Industry')}. "
+        f"Goal: {state.get('goal', '')}. "
         f"Produced {len(parameters)} candidate parameters, "
-        f"{len(validation)} validation checks and "
-        f"{len(dependencies)} relationship hypotheses. "
-        "Parameter relevance was selected using the user's "
-        "industry, goal, context, and focus."
+        f"{len(validation)} validation plans and "
+        f"{len(dependencies)} relationship hypotheses."
     )
 
-    return {
-        "summary": summary
-    }
+    return {"summary": summary}
 
 
 def build_graph():
-
     graph = StateGraph(State)
 
     graph.add_node("discovery", discovery_node)
@@ -132,13 +114,12 @@ def run_parametrix(
     goal,
     context="",
     focus=None,
-    depth="Standard"
+    depth="Standard",
 ):
-
     return _graph.invoke({
         "industry": industry,
         "goal": goal,
-        "context": context,
+        "context": context or "",
         "focus": focus or ["Technical", "Operational"],
-        "depth": depth
+        "depth": depth or "Standard",
     })
