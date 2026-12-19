@@ -60,7 +60,9 @@ def normalize_result(result: Any) -> Any:
 
 def normalize_list(result: Any) -> list:
     result = normalize_result(result)
-
+print("\n========== MCP DISCOVERY RAW OUTPUT ==========")
+print(json.dumps(parameters, indent=2, ensure_ascii=False))
+print("=============================================\n")
     if isinstance(result, dict):
         for key in (
             "parameters",
