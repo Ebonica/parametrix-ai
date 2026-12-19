@@ -868,11 +868,6 @@ with gr.Blocks(
         Gradio Interface | LangGraph Orchestration |
         MCP Tool Layer | Python Analysis Functions
 
-        **Implementation Note**
-
-        This prototype does not currently use a trained LLM.
-        Parameter discovery, validation and recommendations
-        are implemented through Python tools and rules.
         """
     )
 
