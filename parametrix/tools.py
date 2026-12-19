@@ -1,591 +1,596 @@
- 
-import re
+
 from typing import Any
+import re
 
 
 # ============================================================
-# PARAMETRIX AI — INDUSTRY-AWARE PARAMETER DISCOVERY ENGINE
-# Version 2.0
-#
-# Compatible with:
-#   LangGraph
-#   MCP
-#   Existing Gradio application
-#
-# This is a rule-based candidate discovery engine.
-# It does not use a trained LLM or claim verified domain facts.
+# PARAMETRIX AI - DOMAIN-AWARE PARAMETER INTELLIGENCE
 # ============================================================
 
+# These are candidate parameters, not verified scientific facts.
+# No operational ranges or causal claims are fabricated.
 
-# ------------------------------------------------------------
-# PARAMETER KNOWLEDGE LIBRARY
-# ------------------------------------------------------------
+DOMAIN_CATALOGS = {
 
-PARAMETER_LIBRARY: list[dict[str, Any]] = [
+    "pharmaceutical": [
+        {
+            "name": "Granulation Moisture",
+            "definition": "Moisture content of granules during pharmaceutical granulation.",
+            "unit": "% w/w",
+            "type": "Quality",
+            "categories": ["quality", "technical"],
+            "reason": "Relevant to granule properties and downstream processing."
+        },
+        {
+            "name": "Blend Uniformity",
+            "definition": "Degree of consistency in the distribution of active pharmaceutical ingredient within a blend.",
+            "unit": "% RSD or approved uniformity metric",
+            "type": "Quality",
+            "categories": ["quality", "technical"],
+            "reason": "Relevant to pharmaceutical blend consistency."
+        },
+        {
+            "name": "Dissolution Performance",
+            "definition": "Rate and extent of drug release from the dosage form under a defined dissolution test.",
+            "unit": "% dissolved at specified time",
+            "type": "Quality",
+            "categories": ["quality", "technical"],
+            "reason": "Relevant to dosage-form release performance."
+        },
+        {
+            "name": "Tablet Hardness",
+            "definition": "Resistance of a compressed tablet to breaking under a defined test.",
+            "unit": "N",
+            "type": "Quality",
+            "categories": ["quality", "technical"],
+            "reason": "Relevant to tablet mechanical integrity."
+        },
+        {
+            "name": "Tablet Compression Force",
+            "definition": "Force applied during tablet compression.",
+            "unit": "kN",
+            "type": "Process",
+            "categories": ["technical", "operational"],
+            "reason": "Relevant to tablet compression and product characteristics."
+        },
+        {
+            "name": "Coating Weight Gain",
+            "definition": "Increase in tablet or pellet mass attributable to coating.",
+            "unit": "%",
+            "type": "Process",
+            "categories": ["quality", "technical"],
+            "reason": "Relevant to coating process consistency."
+        },
+        {
+            "name": "Process Temperature",
+            "definition": "Temperature measured at a specified pharmaceutical manufacturing stage.",
+            "unit": "°C",
+            "type": "Process",
+            "categories": ["technical", "operational"],
+            "reason": "Relevant to temperature-controlled process conditions."
+        },
+        {
+            "name": "Batch Yield",
+            "definition": "Usable output obtained from a batch relative to its defined input or theoretical output.",
+            "unit": "%",
+            "type": "Operational",
+            "categories": ["operational", "financial"],
+            "reason": "Relevant to manufacturing efficiency and material utilization."
+        },
+        {
+            "name": "Batch Cycle Time",
+            "definition": "Elapsed time required to complete a defined manufacturing batch process.",
+            "unit": "hours",
+            "type": "Operational",
+            "categories": ["operational"],
+            "reason": "Relevant to production throughput and scheduling."
+        },
+        {
+            "name": "Deviation Rate",
+            "definition": "Frequency of recorded manufacturing deviations relative to a defined production denominator.",
+            "unit": "% or deviations per batch",
+            "type": "Compliance",
+            "categories": ["quality", "compliance", "operational"],
+            "reason": "Relevant to process consistency and quality oversight."
+        },
+        {
+            "name": "Cleaning Validation Status",
+            "definition": "Documented status of cleaning validation against approved acceptance criteria.",
+            "unit": "Pass / Fail / Pending",
+            "type": "Compliance",
+            "categories": ["compliance", "safety", "quality"],
+            "reason": "Relevant to contamination control and manufacturing readiness."
+        },
+        {
+            "name": "Material Rejection Rate",
+            "definition": "Proportion of incoming or in-process material rejected against defined quality criteria.",
+            "unit": "%",
+            "type": "Quality",
+            "categories": ["quality", "operational", "financial"],
+            "reason": "Relevant to material quality and manufacturing waste."
+        },
+        {
+            "name": "Equipment Utilization",
+            "definition": "Fraction of available equipment time used for productive operation.",
+            "unit": "%",
+            "type": "Operational",
+            "categories": ["operational", "financial"],
+            "reason": "Relevant to production capacity and equipment efficiency."
+        },
+        {
+            "name": "Contamination Incidence",
+            "definition": "Recorded occurrence of contamination events within a defined process or facility.",
+            "unit": "Events per batch or period",
+            "type": "Safety",
+            "categories": ["safety", "quality"],
+            "reason": "Relevant to contamination risk monitoring."
+        },
+        {
+            "name": "Environmental Monitoring Excursions",
+            "definition": "Recorded environmental measurements exceeding approved monitoring limits.",
+            "unit": "Events per monitoring period",
+            "type": "Compliance",
+            "categories": ["compliance", "safety", "quality"],
+            "reason": "Relevant to facility environmental control."
+        },
+    ],
 
-    # ==================== GENERAL OPERATIONAL ====================
+    "manufacturing": [
+        {
+            "name": "Production Throughput",
+            "definition": "Quantity of finished units produced per unit of time.",
+            "unit": "Units/hour",
+            "type": "Operational",
+            "categories": ["operational"],
+            "reason": "Relevant to production capacity."
+        },
+        {
+            "name": "Defect Rate",
+            "definition": "Fraction of inspected products that fail defined quality criteria.",
+            "unit": "%",
+            "type": "Quality",
+            "categories": ["quality"],
+            "reason": "Relevant to product quality and rework."
+        },
+        {
+            "name": "Machine Downtime",
+            "definition": "Time during which production equipment is unavailable for operation.",
+            "unit": "hours",
+            "type": "Operational",
+            "categories": ["operational"],
+            "reason": "Relevant to equipment availability."
+        },
+        {
+            "name": "Cycle Time",
+            "definition": "Time required to complete one defined production cycle.",
+            "unit": "seconds or minutes",
+            "type": "Operational",
+            "categories": ["operational"],
+            "reason": "Relevant to manufacturing productivity."
+        },
+        {
+            "name": "Material Waste Rate",
+            "definition": "Proportion of input material discarded or lost during production.",
+            "unit": "%",
+            "type": "Environmental",
+            "categories": ["environmental", "financial", "operational"],
+            "reason": "Relevant to resource efficiency."
+        },
+        {
+            "name": "Energy Consumption",
+            "definition": "Energy consumed by a production process or facility.",
+            "unit": "kWh",
+            "type": "Environmental",
+            "categories": ["environmental", "financial"],
+            "reason": "Relevant to energy efficiency and operating cost."
+        },
+        {
+            "name": "Equipment Utilization",
+            "definition": "Fraction of available equipment time used productively.",
+            "unit": "%",
+            "type": "Operational",
+            "categories": ["operational", "financial"],
+            "reason": "Relevant to capacity planning."
+        },
+        {
+            "name": "Production Cost",
+            "definition": "Cost attributable to producing a defined quantity of product.",
+            "unit": "Currency per unit",
+            "type": "Financial",
+            "categories": ["financial"],
+            "reason": "Relevant to manufacturing economics."
+        },
+    ],
 
-    {
-        "name": "Processing Time",
-        "definition": "Time required to complete a defined processing operation.",
-        "unit": "seconds or minutes",
-        "type": "Process Parameter",
-        "focus": ["Operational", "Technical"],
-        "industries": ["manufacturing", "pharmaceutical", "food", "chemical"],
-        "keywords": ["time", "speed", "cycle", "process", "throughput"],
-        "selection_reason": "Measures the duration of an operational process."
-    },
-    {
-        "name": "Operating Speed",
-        "definition": "Rate at which a machine, system, or process performs its operation.",
-        "unit": "units/hour",
-        "type": "Process Parameter",
-        "focus": ["Operational", "Technical"],
-        "industries": ["manufacturing", "pharmaceutical", "logistics", "transport"],
-        "keywords": ["speed", "production", "throughput", "capacity"],
-        "selection_reason": "Measures the operational rate of a process."
-    },
-    {
-        "name": "Throughput",
-        "definition": "Quantity of completed outputs produced or processed per unit time.",
-        "unit": "units/hour",
-        "type": "Operational KPI",
-        "focus": ["Operational", "Financial"],
-        "industries": ["manufacturing", "pharmaceutical", "logistics", "software"],
-        "keywords": ["output", "production", "volume", "capacity", "efficiency"],
-        "selection_reason": "Measures the rate of completed work or production."
-    },
-    {
-        "name": "Availability",
-        "definition": "Fraction of scheduled operating time during which a system is available.",
-        "unit": "%",
-        "type": "Operational KPI",
-        "focus": ["Operational", "Technical"],
-        "industries": ["manufacturing", "pharmaceutical", "software", "energy", "logistics"],
-        "keywords": ["availability", "uptime", "reliability", "downtime"],
-        "selection_reason": "Measures the availability of operational resources."
-    },
-    {
-        "name": "Downtime",
-        "definition": "Duration during which a process or system is unable to operate.",
-        "unit": "minutes or hours",
-        "type": "Operational KPI",
-        "focus": ["Operational", "Technical", "Financial"],
-        "industries": ["manufacturing", "pharmaceutical", "energy", "logistics"],
-        "keywords": ["downtime", "failure", "maintenance", "availability"],
-        "selection_reason": "Identifies lost operating time."
-    },
-    {
-        "name": "Resource Utilization",
-        "definition": "Fraction of available resource capacity used during a defined period.",
-        "unit": "%",
-        "type": "Operational KPI",
-        "focus": ["Operational", "Financial", "Technical"],
-        "industries": ["manufacturing", "pharmaceutical", "software", "logistics", "energy"],
-        "keywords": ["resource", "capacity", "utilization", "efficiency"],
-        "selection_reason": "Measures how effectively available resources are used."
-    },
+    "logistics": [
+        {
+            "name": "Delivery Lead Time",
+            "definition": "Elapsed time between order release and delivery completion.",
+            "unit": "Hours or days",
+            "type": "Operational",
+            "categories": ["operational", "customer"],
+            "reason": "Relevant to delivery speed."
+        },
+        {
+            "name": "On-Time Delivery Rate",
+            "definition": "Fraction of deliveries completed within the agreed delivery window.",
+            "unit": "%",
+            "type": "Operational",
+            "categories": ["operational", "customer"],
+            "reason": "Relevant to delivery reliability."
+        },
+        {
+            "name": "Inventory Turnover",
+            "definition": "Number of times inventory is sold or consumed and replenished over a defined period.",
+            "unit": "Turns per period",
+            "type": "Operational",
+            "categories": ["operational", "financial"],
+            "reason": "Relevant to inventory efficiency."
+        },
+        {
+            "name": "Order Fulfillment Rate",
+            "definition": "Fraction of customer orders fulfilled according to defined requirements.",
+            "unit": "%",
+            "type": "Operational",
+            "categories": ["operational", "customer"],
+            "reason": "Relevant to service reliability."
+        },
+        {
+            "name": "Transportation Cost",
+            "definition": "Cost incurred for moving goods over a defined period or shipment volume.",
+            "unit": "Currency per shipment",
+            "type": "Financial",
+            "categories": ["financial"],
+            "reason": "Relevant to logistics cost optimization."
+        },
+        {
+            "name": "Warehouse Utilization",
+            "definition": "Fraction of usable warehouse capacity occupied by inventory.",
+            "unit": "%",
+            "type": "Operational",
+            "categories": ["operational"],
+            "reason": "Relevant to warehouse capacity management."
+        },
+        {
+            "name": "Shipment Damage Rate",
+            "definition": "Fraction of shipments recorded as damaged during transport or delivery.",
+            "unit": "%",
+            "type": "Quality",
+            "categories": ["quality", "customer"],
+            "reason": "Relevant to shipment quality."
+        },
+    ],
 
-    # ==================== QUALITY ====================
+    "saas": [
+        {
+            "name": "System Availability",
+            "definition": "Fraction of defined service time during which a system is available.",
+            "unit": "%",
+            "type": "Technical",
+            "categories": ["technical", "customer"],
+            "reason": "Relevant to service reliability."
+        },
+        {
+            "name": "Response Latency",
+            "definition": "Elapsed time between a request and the corresponding system response.",
+            "unit": "ms",
+            "type": "Technical",
+            "categories": ["technical"],
+            "reason": "Relevant to application responsiveness."
+        },
+        {
+            "name": "Error Rate",
+            "definition": "Fraction of requests or operations that result in defined errors.",
+            "unit": "%",
+            "type": "Technical",
+            "categories": ["technical", "quality"],
+            "reason": "Relevant to application reliability."
+        },
+        {
+            "name": "Request Throughput",
+            "definition": "Number of requests processed per unit of time.",
+            "unit": "Requests/second",
+            "type": "Technical",
+            "categories": ["technical", "operational"],
+            "reason": "Relevant to service capacity."
+        },
+        {
+            "name": "Infrastructure Cost",
+            "definition": "Cost of computing, storage, networking, and related infrastructure over a defined period.",
+            "unit": "Currency per month",
+            "type": "Financial",
+            "categories": ["financial"],
+            "reason": "Relevant to cloud cost efficiency."
+        },
+        {
+            "name": "Customer Churn Rate",
+            "definition": "Fraction of customers discontinuing a service within a defined period.",
+            "unit": "%",
+            "type": "Customer",
+            "categories": ["customer", "financial"],
+            "reason": "Relevant to customer retention."
+        },
+        {
+            "name": "Deployment Failure Rate",
+            "definition": "Fraction of software deployments that fail a defined success criterion.",
+            "unit": "%",
+            "type": "Technical",
+            "categories": ["technical", "quality"],
+            "reason": "Relevant to release reliability."
+        },
+    ],
 
-    {
-        "name": "Defect Rate",
-        "definition": "Percentage of produced items that fail specified quality requirements.",
-        "unit": "%",
-        "type": "Quality Metric",
-        "focus": ["Quality", "Operational", "Financial"],
-        "industries": ["manufacturing", "pharmaceutical", "food", "chemical"],
-        "keywords": ["defect", "quality", "failure", "error", "waste"],
-        "selection_reason": "Measures the frequency of defective outputs."
-    },
+    "renewable_energy": [
+        {
+            "name": "Energy Generation",
+            "definition": "Electrical energy generated by a renewable energy installation.",
+            "unit": "kWh",
+            "type": "Operational",
+            "categories": ["operational", "environmental"],
+            "reason": "Relevant to generation performance."
+        },
+        {
+            "name": "Conversion Efficiency",
+            "definition": "Ratio of useful electrical output to defined energy input.",
+            "unit": "%",
+            "type": "Technical",
+            "categories": ["technical", "operational"],
+            "reason": "Relevant to energy conversion performance."
+        },
+        {
+            "name": "Equipment Availability",
+            "definition": "Fraction of defined time during which equipment is available for operation.",
+            "unit": "%",
+            "type": "Operational",
+            "categories": ["operational"],
+            "reason": "Relevant to generation reliability."
+        },
+        {
+            "name": "Maintenance Cost",
+            "definition": "Cost attributable to maintenance activities over a defined period.",
+            "unit": "Currency per period",
+            "type": "Financial",
+            "categories": ["financial", "operational"],
+            "reason": "Relevant to operating economics."
+        },
+        {
+            "name": "Power Output Variability",
+            "definition": "Variation in electrical power output over a defined time interval.",
+            "unit": "kW or statistical variability metric",
+            "type": "Technical",
+            "categories": ["technical", "operational"],
+            "reason": "Relevant to generation stability."
+        },
+        {
+            "name": "Carbon Intensity",
+            "definition": "Greenhouse gas emissions attributable to a defined unit of energy production.",
+            "unit": "gCO2e/kWh",
+            "type": "Environmental",
+            "categories": ["environmental"],
+            "reason": "Relevant to environmental performance assessment."
+        },
+    ],
+
+    "food_processing": [
+        {
+            "name": "Processing Temperature",
+            "definition": "Temperature measured at a defined food processing stage.",
+            "unit": "°C",
+            "type": "Process",
+            "categories": ["technical", "quality", "safety"],
+            "reason": "Relevant to process control and product quality."
+        },
+        {
+            "name": "Moisture Content",
+            "definition": "Amount of water present in a food product or material.",
+            "unit": "%",
+            "type": "Quality",
+            "categories": ["quality", "technical"],
+            "reason": "Relevant to product composition and consistency."
+        },
+        {
+            "name": "Product Yield",
+            "definition": "Usable product obtained relative to defined input quantity.",
+            "unit": "%",
+            "type": "Operational",
+            "categories": ["operational", "financial"],
+            "reason": "Relevant to resource efficiency."
+        },
+        {
+            "name": "Microbial Test Result",
+            "definition": "Result of a defined microbiological test for a product or process sample.",
+            "unit": "Test-specific measurement",
+            "type": "Safety",
+            "categories": ["safety", "quality", "compliance"],
+            "reason": "Relevant to microbiological quality assessment."
+        },
+        {
+            "name": "Packaging Seal Integrity",
+            "definition": "Measured or inspected integrity of a product package seal.",
+            "unit": "Pass / Fail or test-specific metric",
+            "type": "Quality",
+            "categories": ["quality", "safety"],
+            "reason": "Relevant to package integrity."
+        },
+        {
+            "name": "Production Cycle Time",
+            "definition": "Elapsed time required to complete a defined food production cycle.",
+            "unit": "Minutes or hours",
+            "type": "Operational",
+            "categories": ["operational"],
+            "reason": "Relevant to production efficiency."
+        },
+    ],
+}
+
+
+GENERIC_CATALOG = [
     {
         "name": "Product Quality",
-        "definition": "Degree to which an output satisfies defined quality specifications.",
-        "unit": "Defined quality score or specification",
-        "type": "Quality Metric",
-        "focus": ["Quality", "Compliance"],
-        "industries": ["manufacturing", "pharmaceutical", "food", "chemical"],
-        "keywords": ["quality", "product", "specification", "compliance"],
-        "selection_reason": "Represents conformance to product quality requirements."
-    },
-    {
-        "name": "Consistency",
-        "definition": "Degree of variation in measured output characteristics across repeated operations.",
-        "unit": "Standard deviation or coefficient of variation",
-        "type": "Quality Metric",
-        "focus": ["Quality", "Operational"],
-        "industries": ["manufacturing", "pharmaceutical", "food", "chemical"],
-        "keywords": ["consistency", "variation", "repeatability", "uniformity"],
-        "selection_reason": "Measures repeatability and variation in process outputs."
-    },
-    {
-        "name": "First Pass Yield",
-        "definition": "Percentage of outputs meeting quality requirements without rework.",
-        "unit": "%",
-        "type": "Quality KPI",
-        "focus": ["Quality", "Operational", "Financial"],
-        "industries": ["manufacturing", "pharmaceutical", "food"],
-        "keywords": ["yield", "quality", "rework", "defect", "efficiency"],
-        "selection_reason": "Measures successful production without rework."
-    },
-
-    # ==================== FINANCIAL ====================
-
-    {
-        "name": "Production Cost",
-        "definition": "Total production expenditure divided by the quantity of acceptable output.",
-        "unit": "currency/unit",
-        "type": "Financial KPI",
-        "focus": ["Financial", "Operational"],
-        "industries": ["manufacturing", "pharmaceutical", "food", "chemical"],
-        "keywords": ["cost", "expense", "production", "profit", "budget"],
-        "selection_reason": "Measures the cost associated with producing acceptable output."
+        "definition": "Measured conformity of output against defined quality requirements.",
+        "unit": "Quality-specific metric",
+        "type": "Quality",
+        "categories": ["quality"],
+        "reason": "General quality performance candidate."
     },
     {
         "name": "Operating Cost",
-        "definition": "Total expenditure required to operate a process or system during a defined period.",
-        "unit": "currency/time period",
-        "type": "Financial KPI",
-        "focus": ["Financial", "Operational"],
-        "industries": ["manufacturing", "pharmaceutical", "software", "energy", "logistics"],
-        "keywords": ["cost", "operating", "expense", "budget"],
-        "selection_reason": "Measures ongoing operational expenditure."
+        "definition": "Cost incurred while performing a defined operation.",
+        "unit": "Currency per defined period or unit",
+        "type": "Financial",
+        "categories": ["financial"],
+        "reason": "General operational cost candidate."
     },
     {
-        "name": "Waste Rate",
-        "definition": "Fraction of input material or resources that does not contribute to acceptable output.",
+        "name": "Operational Efficiency",
+        "definition": "Ratio of useful output to defined operational inputs.",
         "unit": "%",
-        "type": "Operational KPI",
-        "focus": ["Operational", "Quality", "Environmental", "Financial"],
-        "industries": ["manufacturing", "pharmaceutical", "food", "chemical"],
-        "keywords": ["waste", "scrap", "loss", "efficiency", "environment"],
-        "selection_reason": "Measures resource loss during operations."
+        "type": "Operational",
+        "categories": ["operational"],
+        "reason": "General efficiency candidate."
     },
     {
-        "name": "Energy Consumption",
-        "definition": "Amount of energy consumed by a process or system during a defined period.",
-        "unit": "kWh",
-        "type": "Environmental KPI",
-        "focus": ["Environmental", "Operational", "Financial"],
-        "industries": ["manufacturing", "pharmaceutical", "energy", "chemical"],
-        "keywords": ["energy", "electricity", "power", "consumption", "sustainability"],
-        "selection_reason": "Measures energy demand and efficiency."
-    },
-
-    # ==================== PHARMACEUTICAL MANUFACTURING ====================
-
-    {
-        "name": "Process Temperature",
-        "definition": "Temperature measured at a specified location during a manufacturing operation.",
-        "unit": "°C",
-        "type": "Critical Process Parameter Candidate",
-        "focus": ["Technical", "Quality", "Safety", "Compliance"],
-        "industries": ["pharmaceutical", "chemical", "food"],
-        "keywords": ["temperature", "thermal", "heating", "cooling", "reaction"],
-        "selection_reason": "Candidate process variable for temperature-sensitive operations."
+        "name": "Process Cycle Time",
+        "definition": "Elapsed time required to complete a defined process cycle.",
+        "unit": "Seconds, minutes, or hours",
+        "type": "Operational",
+        "categories": ["operational"],
+        "reason": "General process performance candidate."
     },
     {
-        "name": "Process Pressure",
-        "definition": "Pressure measured within a specified process vessel or equipment.",
-        "unit": "bar or kPa",
-        "type": "Process Parameter",
-        "focus": ["Technical", "Quality", "Safety"],
-        "industries": ["pharmaceutical", "chemical", "manufacturing", "energy"],
-        "keywords": ["pressure", "vessel", "reaction", "equipment"],
-        "selection_reason": "Candidate process variable for pressure-controlled operations."
-    },
-    {
-        "name": "Flow Rate",
-        "definition": "Volume or mass of material passing through a process point per unit time.",
-        "unit": "L/min or kg/hour",
-        "type": "Process Parameter",
-        "focus": ["Technical", "Operational", "Quality"],
-        "industries": ["pharmaceutical", "chemical", "manufacturing", "energy"],
-        "keywords": ["flow", "fluid", "rate", "material", "liquid"],
-        "selection_reason": "Candidate variable for fluid or material transfer operations."
-    },
-    {
-        "name": "Moisture Content",
-        "definition": "Fraction of a material's mass attributable to water under a specified measurement method.",
-        "unit": "% w/w",
-        "type": "Process Parameter",
-        "focus": ["Technical", "Quality"],
-        "industries": ["pharmaceutical", "food", "chemical"],
-        "keywords": ["moisture", "water", "drying", "humidity", "granulation"],
-        "selection_reason": "Candidate material attribute for moisture-sensitive processing."
-    },
-    {
-        "name": "Blend Uniformity",
-        "definition": "Degree of uniformity of the distribution of a specified component within a mixture.",
-        "unit": "% assay or validated variation metric",
-        "type": "Quality Metric",
-        "focus": ["Quality", "Compliance"],
-        "industries": ["pharmaceutical", "food", "chemical"],
-        "keywords": ["blend", "uniformity", "mixing", "quality", "composition"],
-        "selection_reason": "Candidate quality attribute for mixing and blending operations."
-    },
-    {
-        "name": "Batch Yield",
-        "definition": "Quantity of acceptable product obtained from a batch relative to a defined theoretical or input quantity.",
+        "name": "Error or Defect Rate",
+        "definition": "Fraction of outputs that fail a defined acceptance criterion.",
         "unit": "%",
-        "type": "Manufacturing KPI",
-        "focus": ["Operational", "Quality", "Financial"],
-        "industries": ["pharmaceutical", "manufacturing", "food", "chemical"],
-        "keywords": ["batch", "yield", "production", "output", "loss"],
-        "selection_reason": "Measures the output yield of a batch process."
+        "type": "Quality",
+        "categories": ["quality", "operational"],
+        "reason": "General output consistency candidate."
     },
     {
-        "name": "Cleaning Cycle Duration",
-        "definition": "Elapsed time required to complete a defined equipment cleaning cycle.",
-        "unit": "minutes or hours",
-        "type": "Operational Parameter",
-        "focus": ["Operational", "Compliance", "Safety"],
-        "industries": ["pharmaceutical", "food", "chemical"],
-        "keywords": ["cleaning", "cycle", "sanitation", "equipment", "changeover"],
-        "selection_reason": "Candidate operational measure for equipment cleaning and changeover."
-    },
-    {
-        "name": "Batch Release Lead Time",
-        "definition": "Elapsed time between completion of a batch and its authorized release.",
-        "unit": "hours or days",
-        "type": "Operational KPI",
-        "focus": ["Operational", "Quality", "Compliance"],
-        "industries": ["pharmaceutical", "manufacturing"],
-        "keywords": ["batch", "release", "quality control", "testing", "delivery"],
-        "selection_reason": "Measures the time required to complete batch release activities."
-    },
-    {
-        "name": "Deviation Rate",
-        "definition": "Frequency of documented process deviations relative to a defined number of batches or operations.",
-        "unit": "Deviations per batch or %",
-        "type": "Quality KPI",
-        "focus": ["Quality", "Compliance", "Safety"],
-        "industries": ["pharmaceutical", "manufacturing", "chemical"],
-        "keywords": ["deviation", "compliance", "failure", "process", "quality"],
-        "selection_reason": "Measures recorded deviations from approved operating procedures."
-    },
-
-    # ==================== LOGISTICS ====================
-
-    {
-        "name": "Delivery Time",
-        "definition": "Elapsed time between dispatch or order acceptance and delivery completion.",
-        "unit": "hours or days",
-        "type": "Logistics KPI",
-        "focus": ["Operational", "Customer", "Financial"],
-        "industries": ["logistics", "transport", "retail", "pharmaceutical"],
-        "keywords": ["delivery", "shipping", "time", "transport", "lead time"],
-        "selection_reason": "Measures delivery speed."
-    },
-    {
-        "name": "On-Time Delivery Rate",
-        "definition": "Percentage of deliveries completed within the agreed delivery window.",
+        "name": "Resource Utilization",
+        "definition": "Fraction of available resources used during a defined period.",
         "unit": "%",
-        "type": "Logistics KPI",
-        "focus": ["Operational", "Customer"],
-        "industries": ["logistics", "transport", "retail", "pharmaceutical"],
-        "keywords": ["delivery", "on time", "shipping", "customer", "delay"],
-        "selection_reason": "Measures delivery reliability against agreed schedules."
+        "type": "Operational",
+        "categories": ["operational", "financial"],
+        "reason": "General resource efficiency candidate."
     },
-    {
-        "name": "Inventory Turnover",
-        "definition": "Number of times inventory is consumed or sold and replenished during a defined period.",
-        "unit": "turns per period",
-        "type": "Financial KPI",
-        "focus": ["Financial", "Operational"],
-        "industries": ["logistics", "retail", "manufacturing", "pharmaceutical"],
-        "keywords": ["inventory", "stock", "warehouse", "turnover", "supply"],
-        "selection_reason": "Measures the rate of inventory movement."
-    },
-
-    # ==================== SOFTWARE / TECHNICAL ====================
-
-    {
-        "name": "Response Time",
-        "definition": "Elapsed time between a request being initiated and a response being returned.",
-        "unit": "ms or seconds",
-        "type": "Technical KPI",
-        "focus": ["Technical", "Customer"],
-        "industries": ["software", "technology", "telecommunications"],
-        "keywords": ["response", "latency", "request", "performance", "speed"],
-        "selection_reason": "Measures system response performance."
-    },
-    {
-        "name": "System Latency",
-        "definition": "Time delay between an input, event, or request and its corresponding output or response.",
-        "unit": "ms",
-        "type": "Technical KPI",
-        "focus": ["Technical", "Operational"],
-        "industries": ["software", "technology", "telecommunications"],
-        "keywords": ["latency", "delay", "response", "network", "performance"],
-        "selection_reason": "Measures delay within a technical system."
-    },
-    {
-        "name": "Error Rate",
-        "definition": "Fraction of operations or requests resulting in an error under a defined measurement method.",
-        "unit": "%",
-        "type": "Technical KPI",
-        "focus": ["Technical", "Quality"],
-        "industries": ["software", "technology", "telecommunications"],
-        "keywords": ["error", "failure", "accuracy", "bug", "quality"],
-        "selection_reason": "Measures the frequency of technical errors."
-    },
-    {
-        "name": "Memory Usage",
-        "definition": "Amount of memory consumed by a system or process during execution.",
-        "unit": "MB or GB",
-        "type": "Technical KPI",
-        "focus": ["Technical"],
-        "industries": ["software", "technology", "telecommunications"],
-        "keywords": ["memory", "resource", "performance", "system"],
-        "selection_reason": "Measures memory demand."
-    },
-    {
-        "name": "CPU Utilization",
-        "definition": "Fraction of available processor capacity consumed during a defined interval.",
-        "unit": "%",
-        "type": "Technical KPI",
-        "focus": ["Technical", "Operational"],
-        "industries": ["software", "technology", "telecommunications"],
-        "keywords": ["cpu", "processor", "resource", "utilization", "performance"],
-        "selection_reason": "Measures processor resource usage."
-    },
-
-    # ==================== CUSTOMER / BUSINESS ====================
-
     {
         "name": "Customer Satisfaction",
-        "definition": "Customer-reported satisfaction measured using a defined survey or feedback method.",
-        "unit": "Survey score or defined index",
-        "type": "Customer KPI",
-        "focus": ["Customer", "Quality"],
-        "industries": ["retail", "logistics", "software", "pharmaceutical", "services"],
-        "keywords": ["customer", "satisfaction", "feedback", "experience", "service"],
-        "selection_reason": "Measures customer-reported experience."
+        "definition": "Measured customer perception using a defined survey or scoring method.",
+        "unit": "Survey-specific score",
+        "type": "Customer",
+        "categories": ["customer"],
+        "reason": "General customer experience candidate."
     },
     {
         "name": "Compliance Rate",
-        "definition": "Percentage of assessed operations or records meeting defined compliance requirements.",
+        "definition": "Fraction of assessed activities meeting defined compliance requirements.",
         "unit": "%",
-        "type": "Compliance KPI",
-        "focus": ["Compliance", "Safety", "Quality"],
-        "industries": ["pharmaceutical", "manufacturing", "software", "energy", "services"],
-        "keywords": ["compliance", "regulation", "audit", "standard", "requirements"],
-        "selection_reason": "Measures conformance to defined requirements."
+        "type": "Compliance",
+        "categories": ["compliance"],
+        "reason": "General compliance monitoring candidate."
     },
     {
-        "name": "Safety Incident Rate",
-        "definition": "Frequency of recorded safety incidents relative to a defined exposure measure.",
-        "unit": "Incidents per exposure unit",
-        "type": "Safety KPI",
-        "focus": ["Safety", "Operational", "Compliance"],
-        "industries": ["manufacturing", "pharmaceutical", "energy", "chemical", "logistics"],
-        "keywords": ["safety", "incident", "risk", "accident", "hazard"],
-        "selection_reason": "Measures the occurrence of safety incidents."
+        "name": "Energy Consumption",
+        "definition": "Energy used by a defined process or system.",
+        "unit": "kWh",
+        "type": "Environmental",
+        "categories": ["environmental", "financial"],
+        "reason": "General energy efficiency candidate."
     },
     {
-        "name": "Environmental Emissions",
-        "definition": "Quantity of a defined pollutant or greenhouse gas emitted during a specified operation or period.",
-        "unit": "kg or tonnes of specified pollutant",
-        "type": "Environmental KPI",
-        "focus": ["Environmental", "Compliance"],
-        "industries": ["manufacturing", "chemical", "energy", "transport"],
-        "keywords": ["emissions", "pollution", "environment", "carbon", "sustainability"],
-        "selection_reason": "Measures environmental emissions."
+        "name": "Waste Rate",
+        "definition": "Fraction of input resources lost or discarded in a defined process.",
+        "unit": "%",
+        "type": "Environmental",
+        "categories": ["environmental", "operational"],
+        "reason": "General resource loss candidate."
     },
 ]
 
 
-# ------------------------------------------------------------
-# INDUSTRY NORMALIZATION
-# ------------------------------------------------------------
+# ============================================================
+# DOMAIN DETECTION
+# ============================================================
 
-INDUSTRY_ALIASES = {
-    "pharma": "pharmaceutical",
-    "pharmaceuticals": "pharmaceutical",
-    "drug manufacturing": "pharmaceutical",
-    "drug production": "pharmaceutical",
-    "medicine manufacturing": "pharmaceutical",
-
-    "it": "software",
-    "information technology": "software",
-    "saas": "software",
-    "software engineering": "software",
-    "tech": "technology",
-
-    "supply chain": "logistics",
-    "shipping": "logistics",
-    "warehouse": "logistics",
-    "warehousing": "logistics",
-    "transportation": "transport",
-
-    "factory": "manufacturing",
-    "industrial manufacturing": "manufacturing",
-
-    "power": "energy",
-    "renewable energy": "energy",
-    "oil and gas": "energy",
-
-    "chemical production": "chemical",
-    "chemical processing": "chemical",
-
-    "consumer goods": "retail",
-    "e commerce": "retail",
-    "ecommerce": "retail",
+DOMAIN_ALIASES = {
+    "pharmaceutical": [
+        "pharma", "pharmaceutical", "pharmaceutical manufacturing",
+        "drug manufacturing", "medicine manufacturing",
+        "tablet manufacturing", "biopharma", "biotechnology",
+        "api manufacturing", "active pharmaceutical ingredient",
+        "drug production"
+    ],
+    "manufacturing": [
+        "manufacturing", "factory", "industrial production",
+        "production plant", "assembly line", "automotive manufacturing",
+        "machinery production"
+    ],
+    "logistics": [
+        "logistics", "supply chain", "transportation",
+        "warehouse", "shipping", "distribution", "delivery operations"
+    ],
+    "saas": [
+        "saas", "software", "software as a service",
+        "web application", "cloud platform", "it operations",
+        "software engineering", "application development"
+    ],
+    "renewable_energy": [
+        "renewable energy", "solar", "solar power", "wind energy",
+        "wind power", "energy generation", "clean energy",
+        "photovoltaic", "power plant"
+    ],
+    "food_processing": [
+        "food processing", "food manufacturing", "dairy processing",
+        "beverage manufacturing", "food production",
+        "packaged food", "food industry"
+    ],
 }
 
 
-def normalize_industry(industry: str) -> str:
-    """
-    Normalize a domain label for matching against the knowledge library.
-    """
-
-    text = (industry or "").lower().strip()
-    text = re.sub(r"[_-]+", " ", text)
-    text = re.sub(r"\s+", " ", text)
-
-    if text in INDUSTRY_ALIASES:
-        return INDUSTRY_ALIASES[text]
-
-    for alias, normalized in INDUSTRY_ALIASES.items():
-        if alias in text:
-            return normalized
-
-    if "pharma" in text or "drug" in text:
-        return "pharmaceutical"
-
-    if "manufactur" in text:
-        return "manufacturing"
-
-    if "software" in text or "technology" in text or "tech" in text:
-        return "software"
-
-    if "logistic" in text or "supply chain" in text:
-        return "logistics"
-
-    if "energy" in text or "power" in text:
-        return "energy"
-
-    if "chemical" in text:
-        return "chemical"
-
-    if "food" in text:
-        return "food"
-
-    if "transport" in text:
-        return "transport"
-
-    if "retail" in text:
-        return "retail"
-
-    return text
+def normalize_text(value: Any) -> str:
+    if value is None:
+        return ""
+    return re.sub(r"\s+", " ", str(value).lower().strip())
 
 
-# ------------------------------------------------------------
-# MATCHING AND SCORING
-# ------------------------------------------------------------
+def detect_domain(industry: str) -> str:
+    text = normalize_text(industry)
 
-def tokenize(text: str) -> set[str]:
-    """
-    Convert text into lowercase searchable tokens.
-    """
+    for domain, aliases in DOMAIN_ALIASES.items():
+        for alias in aliases:
+            if alias in text:
+                return domain
 
-    if not text:
-        return set()
-
-    return set(
-        re.findall(r"[a-zA-Z0-9]+", text.lower())
-    )
+    return "generic"
 
 
-def calculate_relevance(
-    parameter: dict[str, Any],
-    industry: str,
-    focus: list[str],
-    goal: str,
-    context: str,
-) -> tuple[int, list[str]]:
-    """
-    Calculate a transparent heuristic relevance score.
+def normalize_depth(depth: str) -> str:
+    value = normalize_text(depth)
 
-    Maximum score = 10.
+    if value in ["quick", "basic", "simple"]:
+        return "basic"
 
-    Industry match: up to 4
-    Focus match: up to 3
-    Goal keyword match: up to 2
-    Context keyword match: up to 1
+    if value in ["detailed", "advanced", "deep"]:
+        return "advanced"
 
-    This is a heuristic ranking, not a statistically validated score.
-    """
-
-    score = 0
-    reasons = []
-
-    normalized_industry = normalize_industry(industry)
-
-    # INDUSTRY MATCH
-
-    if normalized_industry in parameter["industries"]:
-        score += 4
-        reasons.append("Industry match")
-
-    elif normalized_industry in ("general", "unknown"):
-        score += 1
-        reasons.append("General-domain candidate")
-
-    # FOCUS MATCH
-
-    requested_focus = {
-        item.lower().strip()
-        for item in (focus or [])
-    }
-
-    parameter_focus = {
-        item.lower().strip()
-        for item in parameter["focus"]
-    }
-
-    overlap = requested_focus.intersection(parameter_focus)
-
-    if overlap:
-        focus_score = min(3, len(overlap))
-        score += focus_score
-        reasons.append(
-            "Focus match: " + ", ".join(sorted(overlap))
-        )
-
-    # GOAL MATCH
-
-    goal_tokens = tokenize(goal)
-    keyword_tokens = tokenize(
-        " ".join(parameter["keywords"])
-    )
-
-    goal_overlap = goal_tokens.intersection(keyword_tokens)
-
-    if goal_overlap:
-        score += min(2, len(goal_overlap))
-        reasons.append(
-            "Goal keyword match: "
-            + ", ".join(sorted(goal_overlap))
-        )
-
-    # CONTEXT MATCH
-
-    context_tokens = tokenize(context)
-
-    context_overlap = context_tokens.intersection(keyword_tokens)
-
-    if context_overlap:
-        score += 1
-        reasons.append("Additional context match")
-
-    return min(score, 10), reasons
+    return "standard"
 
 
-# ------------------------------------------------------------
+def depth_limit(depth: str) -> int:
+    normalized = normalize_depth(depth)
+
+    if normalized == "basic":
+        return 8
+
+    if normalized == "advanced":
+        return 35
+
+    return 20
+
+
+# ============================================================
 # PARAMETER DISCOVERY
-# ------------------------------------------------------------
+# ============================================================
 
 def discover_parameters(
     industry: str,
@@ -594,338 +599,303 @@ def discover_parameters(
     goal: str = "",
     context: str = "",
 ) -> list[dict[str, Any]]:
-    """
-    Discover and rank candidate parameters for an industry.
 
-    Compatible with existing MCP server:
+    domain = detect_domain(industry)
 
-    discover_parameters(
-        industry,
-        focus,
-        depth,
-        goal,
-        context
-    )
+    catalog = DOMAIN_CATALOGS.get(domain, GENERIC_CATALOG)
 
-    Returns a list of parameter dictionaries.
-    """
+    focus_text = normalize_text(" ".join(focus or []))
+    goal_text = normalize_text(goal)
+    context_text = normalize_text(context)
 
-    industry = (industry or "").strip()
+    combined_text = f"{focus_text} {goal_text} {context_text}"
 
-    focus = focus or ["Technical", "Operational"]
-
-    depth_value = (depth or "standard").lower().strip()
-
-    depth_limits = {
-        "quick": 10,
-        "basic": 10,
-        "standard": 20,
-        "detailed": 35,
-        "advanced": 35,
+    focus_categories = {
+        "technical": ["technical", "technology", "system", "performance"],
+        "operational": ["operational", "operations", "process", "efficiency"],
+        "financial": ["financial", "finance", "cost", "profit", "budget"],
+        "quality": ["quality", "defect", "accuracy", "consistency"],
+        "safety": ["safety", "risk", "hazard", "security"],
+        "environmental": ["environmental", "energy", "sustainability", "waste"],
+        "customer": ["customer", "satisfaction", "experience", "service"],
+        "compliance": ["compliance", "regulation", "audit", "governance"],
     }
 
-    max_results = depth_limits.get(depth_value, 20)
+    active_categories = set()
+
+    for category, keywords in focus_categories.items():
+        if any(keyword in combined_text for keyword in keywords):
+            active_categories.add(category)
 
     results = []
 
-    for parameter in PARAMETER_LIBRARY:
+    for item in catalog:
 
-        relevance_score, match_reasons = calculate_relevance(
-            parameter=parameter,
-            industry=industry,
-            focus=focus,
-            goal=goal,
-            context=context,
-        )
+        name = item["name"]
+        definition = item["definition"]
+        categories = item.get("categories", [])
 
-        # Exclude candidates with no useful industry, focus,
-        # goal or context relationship.
+        score = 0.65
+        reasons = []
 
-        if relevance_score <= 0:
-            continue
+        # Domain-specific catalog gives an initial relevance advantage.
+        if domain != "generic":
+            score += 0.15
+            reasons.append("Matched industry-specific candidate catalog")
 
-        item = {
-            "name": parameter["name"],
-            "definition": parameter["definition"],
-            "unit": parameter["unit"],
-            "type": parameter["type"],
-            "evidence_status": "Generic candidate",
-            "industry_relevance": (
-                f"Candidate for {industry}; "
-                "confirm with domain data and expert review"
+        # Match the user goal to the parameter's name and definition.
+        parameter_text = normalize_text(name + " " + definition)
+
+        goal_words = set(re.findall(r"[a-z]{3,}", goal_text))
+        parameter_words = set(re.findall(r"[a-z]{3,}", parameter_text))
+
+        overlap = goal_words.intersection(parameter_words)
+
+        if overlap:
+            score += min(0.15, 0.04 * len(overlap))
+            reasons.append("Textual relevance to stated goal")
+
+        # Match the user's requested focus.
+        if active_categories and any(
+            category in active_categories for category in categories
+        ):
+            score += 0.10
+            reasons.append("Matches requested focus category")
+
+        # Direct name or definition match.
+        if focus_text and any(
+            token in parameter_text
+            for token in re.findall(r"[a-z]{3,}", focus_text)
+        ):
+            score += 0.10
+            reasons.append("Matches user focus keywords")
+
+        score = min(round(score, 2), 0.99)
+
+        result = {
+            "name": name,
+            "definition": definition,
+            "unit": item["unit"],
+            "type": item["type"],
+            "evidence_status": (
+                "Domain-specific candidate; validation required"
+                if domain != "generic"
+                else "Generic candidate; validation required"
             ),
-            "relevance_score": relevance_score,
+            "industry_relevance": (
+                "Industry-specific candidate"
+                if domain != "generic"
+                else "General candidate"
+            ),
+            "relevance_score": score,
             "selection_reason": (
-                "; ".join(match_reasons)
-                if match_reasons
-                else parameter["selection_reason"]
+                "; ".join(reasons)
+                if reasons
+                else item["reason"]
             ),
         }
 
-        results.append(item)
+        results.append(result)
 
-    # Sort by relevance score, highest first.
-
+    # Sort candidates by relevance, highest first.
     results.sort(
         key=lambda item: item["relevance_score"],
-        reverse=True,
+        reverse=True
     )
 
-    return results[:max_results]
+    return results[:depth_limit(depth)]
 
 
-# ------------------------------------------------------------
+# ============================================================
 # PARAMETER VALIDATION
-# ------------------------------------------------------------
+# ============================================================
 
 def validate_parameter_definitions(
-    parameters: list[dict],
+    parameters: list[dict]
 ) -> list[dict]:
-    """
-    Generate validation checks for discovered candidates.
-
-    This is a validation checklist, not scientific verification.
-    """
 
     validation_results = []
 
     for parameter in parameters:
 
-        checks = [
-            {
-                "check": "Definition available",
-                "status": (
-                    "Present"
-                    if parameter.get("definition")
-                    else "Missing"
-                ),
-            },
-            {
-                "check": "Measurement unit available",
-                "status": (
-                    "Present"
-                    if parameter.get("unit")
-                    else "Missing"
-                ),
-            },
-            {
-                "check": "Domain-specific evidence",
-                "status": "Requires domain validation",
-            },
-            {
-                "check": "Operational range",
-                "status": "Requires domain validation",
-            },
-            {
-                "check": "Industry applicability",
-                "status": "Requires domain validation",
-            },
-            {
-                "check": "Measurement method",
-                "status": "Requires measurement design",
-            },
-        ]
+        name = parameter.get("name", "Unknown")
+        definition = parameter.get("definition", "")
+        unit = parameter.get("unit", "")
+
+        checks = {
+            "definition_available": bool(definition),
+            "measurement_unit_available": bool(unit),
+            "source_identified": False,
+            "operational_range_verified": False,
+            "industry_applicability_verified": False,
+            "measurement_method_defined": False,
+            "data_quality_checked": False,
+        }
 
         validation_results.append({
-            "parameter": parameter.get("name", ""),
-            "definition": parameter.get("definition", ""),
-            "unit": parameter.get("unit", ""),
+            "parameter": name,
+            "definition": definition,
+            "unit": unit,
             "checks": checks,
             "validation_status": "Requires domain validation",
+            "validation_note": (
+                "Candidate generated by PARAMETRIX AI. "
+                "Verify against authoritative industry sources, "
+                "measurement methods, actual data, and applicable "
+                "operational requirements before use."
+            ),
         })
 
     return validation_results
 
 
-# ------------------------------------------------------------
+# ============================================================
 # DEPENDENCY ANALYSIS
-# ------------------------------------------------------------
+# ============================================================
 
 def map_dependencies() -> list[dict]:
-    """
-    Return general dependency hypotheses.
-
-    These are potential relationships only.
-    They are not established causal facts.
-    """
 
     return [
         {
-            "upstream": "Processing Time",
-            "downstream": "Throughput",
-            "relationship": "Potential inverse relationship",
-            "hypothesis": (
-                "Longer processing time may reduce throughput "
-                "when other constraints remain unchanged."
-            ),
-            "evidence_status": "General hypothesis",
-            "validation_method": (
-                "Analyze process cycle time and output data."
+            "upstream": "Process Temperature",
+            "downstream": "Product Quality",
+            "relationship": "Potential influence",
+            "evidence_status": "Hypothesis; domain validation required",
+            "explanation": (
+                "Temperature may influence quality depending on "
+                "the process, materials, and operating conditions."
             ),
         },
         {
-            "upstream": "Operating Speed",
-            "downstream": "Product Quality",
+            "upstream": "Processing Time",
+            "downstream": "Production Throughput",
             "relationship": "Potential influence",
-            "hypothesis": (
-                "Changes in operating speed may influence "
-                "output quality under some process conditions."
+            "evidence_status": "Hypothesis; domain validation required",
+            "explanation": (
+                "Processing duration may influence throughput "
+                "under defined production conditions."
             ),
-            "evidence_status": "General hypothesis",
-            "validation_method": (
-                "Evaluate speed and quality measurements "
-                "using controlled experiments."
+        },
+        {
+            "upstream": "Equipment Utilization",
+            "downstream": "Operating Cost",
+            "relationship": "Potential influence",
+            "evidence_status": "Hypothesis; domain validation required",
+            "explanation": (
+                "Equipment utilization may affect cost depending "
+                "on capacity, energy, labor, and maintenance."
             ),
         },
         {
             "upstream": "Defect Rate",
-            "downstream": "Waste Rate",
-            "relationship": "Potential positive relationship",
-            "hypothesis": (
-                "Higher defect rates may increase material "
-                "loss when defective outputs are discarded."
-            ),
-            "evidence_status": "General hypothesis",
-            "validation_method": (
-                "Compare defect counts and material loss."
+            "downstream": "Material Waste Rate",
+            "relationship": "Potential influence",
+            "evidence_status": "Hypothesis; domain validation required",
+            "explanation": (
+                "Defects may contribute to material loss, "
+                "scrap, or rework."
             ),
         },
         {
-            "upstream": "Resource Utilization",
-            "downstream": "Operating Cost",
+            "upstream": "System Latency",
+            "downstream": "System Performance",
             "relationship": "Potential influence",
-            "hypothesis": (
-                "Resource utilization may influence operating "
-                "cost depending on fixed and variable expenses."
-            ),
-            "evidence_status": "General hypothesis",
-            "validation_method": (
-                "Analyze resource usage and operating expenses."
+            "evidence_status": "Hypothesis; domain validation required",
+            "explanation": (
+                "Latency may affect user-perceived performance "
+                "depending on the application and workload."
             ),
         },
         {
             "upstream": "Energy Consumption",
             "downstream": "Operating Cost",
-            "relationship": "Potential positive relationship",
-            "hypothesis": (
-                "Energy consumption may contribute to "
-                "operating cost depending on energy prices."
-            ),
-            "evidence_status": "General hypothesis",
-            "validation_method": (
-                "Compare energy consumption and energy expenditure."
+            "relationship": "Potential influence",
+            "evidence_status": "Hypothesis; domain validation required",
+            "explanation": (
+                "Energy consumption may contribute to operating "
+                "cost depending on the energy pricing model."
             ),
         },
     ]
 
 
-# ------------------------------------------------------------
-# RECOMMENDATION ENGINE
-# ------------------------------------------------------------
+# ============================================================
+# GOAL-BASED RECOMMENDATIONS
+# ============================================================
 
 def recommend_actions(
     goal: str,
-    parameters: list[dict],
+    parameters: list[dict]
 ) -> list[str]:
-    """
-    Generate general recommendations from the goal and
-    discovered candidate parameters.
-    """
 
-    goal_text = (goal or "").lower()
+    goal_text = normalize_text(goal)
 
     recommendations = []
 
-    recommendations.append(
-        "Define the target outcome and establish a measurable baseline."
-    )
-
-    recommendations.append(
-        "Confirm candidate parameter definitions, units, "
-        "measurement methods and domain applicability."
-    )
-
-    if any(
-        word in goal_text
-        for word in ["quality", "defect", "failure", "accuracy"]
-    ):
+    if any(word in goal_text for word in [
+        "quality", "defect", "accuracy", "consistency"
+    ]):
         recommendations.append(
-            "Prioritize quality indicators and identify "
-            "measurable defect or failure baselines."
+            "Prioritize quality-related parameters and define "
+            "measurable acceptance criteria."
         )
 
-    if any(
-        word in goal_text
-        for word in ["cost", "profit", "financial", "expense"]
-    ):
+    if any(word in goal_text for word in [
+        "cost", "expense", "budget", "profit"
+    ]):
         recommendations.append(
-            "Evaluate cost drivers, resource consumption "
-            "and measurable financial outcomes."
+            "Identify cost drivers and compare cost per defined "
+            "unit of output."
         )
 
-    if any(
-        word in goal_text
-        for word in ["speed", "time", "throughput", "efficiency"]
-    ):
+    if any(word in goal_text for word in [
+        "efficiency", "productivity", "throughput", "speed"
+    ]):
         recommendations.append(
-            "Identify operational bottlenecks and measure "
-            "throughput, cycle time and resource utilization."
+            "Measure throughput, cycle time, and resource "
+            "utilization using consistent time intervals."
         )
 
-    if any(
-        word in goal_text
-        for word in ["safety", "risk", "hazard"]
-    ):
+    if any(word in goal_text for word in [
+        "safety", "risk", "hazard", "contamination"
+    ]):
         recommendations.append(
-            "Prioritize safety-related parameters and "
-            "review applicable risk controls."
+            "Prioritize safety-related measurements, approved "
+            "risk criteria, and documented control procedures."
         )
 
-    if any(
-        word in goal_text
-        for word in ["environment", "waste", "emission", "sustainability"]
-    ):
+    if any(word in goal_text for word in [
+        "compliance", "regulation", "audit", "validation"
+    ]):
         recommendations.append(
-            "Measure resource loss, energy consumption "
-            "and relevant environmental indicators."
+            "Verify candidate parameters against applicable "
+            "regulatory requirements and approved documentation."
         )
 
-    if any(
-        word in goal_text
-        for word in ["compliance", "regulation", "audit"]
-    ):
+    if any(word in goal_text for word in [
+        "sustainability", "environment", "energy", "waste"
+    ]):
         recommendations.append(
-            "Identify applicable regulatory requirements "
-            "and validate evidence of compliance."
+            "Track energy consumption, material waste, and "
+            "environmental indicators using defined denominators."
         )
 
-    recommendations.append(
-        "Test proposed dependencies using domain data; "
-        "do not assume causality."
-    )
+    recommendations.extend([
+        "Validate parameter definitions, measurement units, "
+        "and data collection methods before operational use.",
+        "Identify authoritative sources and confirm domain "
+        "applicability for every selected parameter.",
+        "Do not treat proposed parameter dependencies as proven "
+        "causal relationships without supporting evidence.",
+        "Establish baseline values from actual domain data before "
+        "setting targets or recommending process changes.",
+    ])
 
-    recommendations.append(
-        "Use controlled experiments or historical backtesting "
-        "before implementing optimization changes."
-    )
-
-    if parameters:
-        top_parameters = sorted(
-            parameters,
-            key=lambda item: item.get("relevance_score", 0),
-            reverse=True,
-        )[:5]
-
-        names = [
-            item.get("name", "")
-            for item in top_parameters
-            if item.get("name")
-        ]
-
-        if names:
-            recommendations.append(
-                "Begin domain validation with the highest-ranked "
-                "candidates: " + ", ".join(names) + "."
-            )
+    if not parameters:
+        recommendations.insert(
+            0,
+            "No parameter candidates were returned. Review the "
+            "industry description, goal, and focus inputs."
+        )
 
     return recommendations
